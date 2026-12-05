@@ -1,0 +1,6 @@
+{
+  "name": "Pak Macron Engineering",
+  "description": "Solar PV engineering, tier-1 equipment supply, interactive solar calculators, and site survey booking in Skardu, Gilgit-Baltistan since 2018.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

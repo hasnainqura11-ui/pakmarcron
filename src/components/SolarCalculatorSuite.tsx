@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   BatteryCharging,
   Calculator,
   Check,
+  Cloud,
   Delete,
   MessageCircle,
   Minus,
@@ -14,8 +14,10 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
-import { APPLIANCES, COMPANY_INFO } from '../data/companyData';
+import { APPLIANCES } from '../data/companyData';
 import { useOrderCart } from '../context/OrderCartContext';
+import { useFirebase } from '../context/FirebaseContext';
+import { useBookingModal } from '../context/BookingModalContext';
 import { soundEngine } from '../utils/soundEngine';
 
 type CalcTab = 'load' | 'bill' | 'backup';
@@ -43,12 +45,16 @@ interface SolarCalculatorSuiteProps {
 }
 
 export function SolarCalculatorSuite({ compact = false }: SolarCalculatorSuiteProps) {
-  const navigate = useNavigate();
   const { setCalculatedSpec } = useOrderCart();
+  const { user, signInWithGoogle, saveQuote, siteContent } = useFirebase();
+  const { openBookingModal } = useBookingModal();
 
   const [activeTab, setActiveTab] = useState<CalcTab>('load');
   const [muted, setMuted] = useState<boolean>(() => soundEngine.isMuted());
   const [seasonMode, setSeasonMode] = useState<'summer' | 'winter'>('summer');
+  const [savingQuote, setSavingQuote] = useState(false);
+  const [quoteSaved, setQuoteSaved] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
 
   // Tab 1: Appliance Load state
   const [quantities, setQuantities] = useState<Record<string, number>>(() => {
@@ -200,27 +206,75 @@ export function SolarCalculatorSuite({ compact = false }: SolarCalculatorSuitePr
     activeTab === 'bill' ? billMetrics.systemKw : loadMetrics.recommendedKw;
   const activePanelCount =
     activeTab === 'bill' ? billMetrics.panelCount : loadMetrics.panelCount585W;
+  const activeBatteryKwh =
+    activeTab === 'backup' ? backupMetrics.actualBankKwh : loadMetrics.recommendedBatteryKwh;
+  const activeBudgetPkr =
+    activeTab === 'bill'
+      ? billMetrics.estimatedCost
+      : activeTab === 'backup'
+        ? backupMetrics.estimatedBankCost
+        : loadMetrics.estimatedBudgetPkr;
 
   const handleBookWithSpecs = () => {
     soundEngine.playSuccessChime();
+    const specLabel =
+      activeTab === 'bill'
+        ? `Bill Offset (${billMetrics.monthlyBill.toLocaleString()} PKR/mo)`
+        : activeTab === 'backup'
+          ? `Battery Backup (${outageHours}h Autonomy)`
+          : `Load Sizing (${loadMetrics.runningWatts.toLocaleString()} W Running)`;
     setCalculatedSpec({
       recommendedKw: activeRecommendedKw,
       connectedWatts: loadMetrics.runningWatts,
       panelCount: activePanelCount,
-      batteryKwh:
-        activeTab === 'backup' ? backupMetrics.actualBankKwh : loadMetrics.recommendedBatteryKwh,
-      sourceLabel:
-        activeTab === 'bill'
-          ? `Bill Offset (${billMetrics.monthlyBill.toLocaleString()} PKR/mo)`
-          : activeTab === 'backup'
-            ? `Battery Backup (${outageHours}h Autonomy)`
-            : `Load Sizing (${loadMetrics.runningWatts.toLocaleString()} W Running)`,
+      batteryKwh: activeBatteryKwh,
+      sourceLabel: specLabel,
     });
-    navigate('/book');
+    openBookingModal({ serviceType: `${activeRecommendedKw} kW Hybrid Solar Installation` });
+  };
+
+  const handleSaveQuote = async () => {
+    setQuoteError(null);
+    setQuoteSaved(false);
+    setSavingQuote(true);
+    soundEngine.playKeyClick(7);
+
+    try {
+      let currentUser = user;
+      if (!currentUser) {
+        currentUser = await signInWithGoogle();
+      }
+      if (!currentUser) {
+        setQuoteError('Sign in with Google to save this solar quote to your account.');
+        return;
+      }
+
+      await saveQuote({
+        title:
+          activeTab === 'bill'
+            ? `${activeRecommendedKw} kW Bill Offset (${billMetrics.monthlyBill.toLocaleString()} PKR/mo)`
+            : activeTab === 'backup'
+              ? `${activeBatteryKwh} kWh Backup Bank (${outageHours}h)`
+              : `${activeRecommendedKw} kW Load Design (${loadMetrics.runningWatts.toLocaleString()} W)`,
+        recommendedKw: activeRecommendedKw,
+        connectedWatts:
+          activeTab === 'backup' ? Math.round(backupLoadKw * 1000) : loadMetrics.runningWatts,
+        panelCount: activePanelCount,
+        batteryKwh: activeBatteryKwh,
+        seasonMode,
+        estimatedBudgetPkr: Math.round(activeBudgetPkr),
+      });
+      soundEngine.playSuccessChime();
+      setQuoteSaved(true);
+    } catch (err) {
+      setQuoteError(err instanceof Error ? err.message : 'Unable to save quote right now.');
+    } finally {
+      setSavingQuote(false);
+    }
   };
 
   const whatsappMessage = encodeURIComponent(
-    `Assalam-o-Alaikum Pak Macron Engineering Skardu!\nI used your Solar Calculator:\n- System Size: ${activeRecommendedKw} kW\n- 585W Panels: ${activePanelCount} Nos\n- Battery Bank: ${activeTab === 'backup' ? backupMetrics.actualBankKwh : loadMetrics.recommendedBatteryKwh} kWh\n- Season Mode: ${seasonMode.toUpperCase()}\nPlease share an official quotation & survey slot.`
+    `Assalam-o-Alaikum Pak Macron Engineering Skardu!\nI used your Solar Calculator:\n- System Size: ${activeRecommendedKw} kW\n- 585W Panels: ${activePanelCount} Nos\n- Battery Bank: ${activeBatteryKwh} kWh\n- Season Mode: ${seasonMode.toUpperCase()}\nPlease share an official quotation & survey slot.`
   );
 
   const visibleAppliances = compact ? APPLIANCES.slice(0, 8) : APPLIANCES;
@@ -718,24 +772,53 @@ export function SolarCalculatorSuite({ compact = false }: SolarCalculatorSuitePr
             )}
           </div>
 
-          <div className="pt-3 border-t border-slate-200 flex flex-col sm:flex-row gap-2.5">
+          <div className="pt-3 border-t border-slate-200 space-y-2.5">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={handleBookWithSpecs}
+                className="flex-1 px-4 py-2.5 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              >
+                Book Survey with Specs
+              </button>
+              <a
+                href={`https://wa.me/${siteContent.whatsappDigits || '923422900942'}?text=${whatsappMessage}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => soundEngine.playKeyClick(9)}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F0AC00] hover:bg-[#D99500] text-[#061830] text-xs font-bold transition-colors whitespace-nowrap"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                WhatsApp Quote
+              </a>
+            </div>
+
             <button
               type="button"
-              onClick={handleBookWithSpecs}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              onClick={handleSaveQuote}
+              disabled={savingQuote}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 bg-white hover:border-[#0057A8] hover:text-[#0057A8] text-slate-700 text-xs font-semibold transition-colors disabled:opacity-60"
             >
-              Book Survey with Specs
+              {quoteSaved ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  Saved to Firebase Cloud
+                </>
+              ) : (
+                <>
+                  <Cloud className="w-3.5 h-3.5 text-[#0057A8]" />
+                  {savingQuote
+                    ? 'Saving Quote...'
+                    : user
+                      ? 'Save Quote to Cloud'
+                      : 'Sign in & Save Quote'}
+                </>
+              )}
             </button>
-            <a
-              href={`${COMPANY_INFO.whatsappHref}?text=${whatsappMessage}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => soundEngine.playKeyClick(9)}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#F0AC00] hover:bg-[#D99500] text-[#061830] text-xs font-bold transition-colors whitespace-nowrap"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              WhatsApp Quote
-            </a>
+
+            {quoteError && (
+              <p className="text-[11px] text-amber-700 text-center">{quoteError}</p>
+            )}
           </div>
         </div>
       </div>

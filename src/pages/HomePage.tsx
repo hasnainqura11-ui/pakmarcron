@@ -1,154 +1,25 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { ArrowLeft, ArrowRight, ArrowUpRight } from 'lucide-react';
-import { BRAND_ASSETS, COMPANY_INFO, PROJECTS } from '../data/companyData';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  CalendarCheck2,
+  Clock,
+  ExternalLink,
+  Images,
+  Star,
+} from 'lucide-react';
+import { type ProjectCase } from '../data/companyData';
 import { HeroSolar3D } from '../components/HeroSolar3D';
 import { SolarCalculatorSuite } from '../components/SolarCalculatorSuite';
 import { AppointmentBookingForm } from '../components/AppointmentBookingForm';
+import { ProjectDetailModal } from '../components/ProjectDetailModal';
+import { SmartImage } from '../components/SmartImage';
+import { useFirebase } from '../context/FirebaseContext';
+import { useBookingModal } from '../context/BookingModalContext';
 import { soundEngine } from '../utils/soundEngine';
-
-const HERO_ORBIT_MODES = [
-  {
-    id: 'high-yield',
-    label: 'High-Yield',
-    image: BRAND_ASSETS.images.panelDetail,
-    caption: 'N-Type TOPCon Bifacial Modules',
-  },
-  {
-    id: 'all-season',
-    label: 'All-Season',
-    image: BRAND_ASSETS.images.commercialArray,
-    caption: '5400 Pa Snow-Load Mounting',
-  },
-  {
-    id: 'zero-outage',
-    label: 'Zero-Outage',
-    image: BRAND_ASSETS.images.equipmentShowroom,
-    caption: 'IP65 Hybrid & LiFePO4 Backup',
-  },
-] as const;
-
-const PACKAGE_CARDS = [
-  {
-    id: 'pkg-5kw',
-    title: '5 kW Home Hybrid',
-    subtitle: 'Ideal for 4–6 room residences',
-    image: BRAND_ASSETS.images.skarduVilla,
-    to: '/services',
-  },
-  {
-    id: 'pkg-10kw',
-    title: '10 kW Villa Pro',
-    subtitle: 'Full heating & kitchen autonomy',
-    image: BRAND_ASSETS.images.equipmentShowroom,
-    to: '/calculators',
-  },
-  {
-    id: 'pkg-35kw',
-    title: '35 kW Commercial',
-    subtitle: 'Hotels, plazas & clinics',
-    image: BRAND_ASSETS.images.commercialArray,
-    to: '/projects',
-  },
-  {
-    id: 'pkg-65kw',
-    title: '65 kW Industrial',
-    subtitle: 'Cold storage & crushers',
-    image: BRAND_ASSETS.images.industrialMicrogrid,
-    to: '/projects',
-  },
-  {
-    id: 'pkg-supply',
-    title: 'Tier-1 Equipment',
-    subtitle: 'Panels, inverters & batteries',
-    image: BRAND_ASSETS.images.panelDetail,
-    to: '/equipment',
-  },
-  {
-    id: 'pkg-audit',
-    title: 'Site Engineering',
-    subtitle: 'Consulting & maintenance',
-    image: BRAND_ASSETS.images.engineerInspection,
-    to: '/services',
-  },
-];
-
-const STAGGERED_FACILITIES = [
-  {
-    title: 'Residential PV',
-    image: BRAND_ASSETS.images.skarduVilla,
-    heightClass: 'lg:h-[250px]',
-    to: '/services',
-  },
-  {
-    title: 'Hybrid Inverters',
-    image: BRAND_ASSETS.images.equipmentShowroom,
-    heightClass: 'lg:h-[295px]',
-    to: '/equipment',
-  },
-  {
-    title: 'LiFePO4 & Cells',
-    image: BRAND_ASSETS.images.panelDetail,
-    heightClass: 'lg:h-[355px]',
-    to: '/equipment',
-  },
-  {
-    title: 'Commercial Arrays',
-    image: BRAND_ASSETS.images.commercialArray,
-    heightClass: 'lg:h-[295px]',
-    to: '/projects',
-  },
-  {
-    title: 'Site Maintenance',
-    image: BRAND_ASSETS.images.engineerInspection,
-    heightClass: 'lg:h-[250px]',
-    to: '/services',
-  },
-];
-
-const CLIENT_REVIEWS = [
-  {
-    name: 'Haji Akbar Khan',
-    location: 'College Road, Skardu',
-    initials: 'AK',
-    quote:
-      'Pak Macron installed our 35 kW lodge solar system cleanly before tourist season. Our diesel generator runtime dropped almost to zero.',
-    tilt: 'lg:-rotate-2 lg:translate-y-3',
-  },
-  {
-    name: 'Dr. Fatima Batool',
-    location: 'Shigar, Baltistan',
-    initials: 'FB',
-    quote:
-      'Our diagnostic clinic needed zero-millisecond power backup for lab machines. Engineer Ikhlaq Hussain sized the LiFePO4 bank accurately.',
-    tilt: 'lg:-rotate-1 lg:translate-y-1',
-  },
-  {
-    name: 'Tariq Mehmood',
-    location: 'Tufail Colony, Skardu',
-    initials: 'TM',
-    quote:
-      'Clean galvanized mounting, neat DC/AC breaker box, and genuine 585W panels. Even in winter sun, our home stays comfortably powered.',
-    tilt: 'lg:rotate-0 lg:translate-y-0',
-  },
-  {
-    name: 'Ghulam Abbas',
-    location: 'Lower Kachura, Skardu',
-    initials: 'GA',
-    quote:
-      'Running fruit cold storage on solar seemed complex until Pak Macron executed the 65 kW microgrid on schedule with full testing.',
-    tilt: 'lg:rotate-1 lg:translate-y-1',
-  },
-  {
-    name: 'Zainab Bano',
-    location: 'Satellite Town, Skardu',
-    initials: 'ZB',
-    quote:
-      'Fast local maintenance support and honest pricing. Having a responsive Skardu engineering team on College Road makes all the difference.',
-    tilt: 'lg:rotate-2 lg:translate-y-3',
-  },
-];
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MONTH_NAMES = [
@@ -166,44 +37,71 @@ const MONTH_NAMES = [
   'December',
 ];
 
+const SURVEY_SLOTS = ['09:30 AM', '11:30 AM', '02:30 PM', '04:00 PM'];
+const TILT_STYLES = [
+  'lg:-rotate-2 lg:translate-y-2',
+  'lg:-rotate-1 lg:translate-y-0.5',
+  'lg:rotate-1 lg:translate-y-0.5',
+  'lg:rotate-2 lg:translate-y-2',
+];
+
 export function HomePage() {
-  const navigate = useNavigate();
+  const { siteContent, projects, reviews } = useFirebase();
+  const { openBookingModal } = useBookingModal();
 
   // Hero circular orbital mode
   const [orbitIndex, setOrbitIndex] = useState(0);
-  const activeOrbit = HERO_ORBIT_MODES[orbitIndex];
+  const orbits = siteContent.heroOrbits.length > 0 ? siteContent.heroOrbits : [];
+  const activeOrbit = orbits[orbitIndex % Math.max(1, orbits.length)];
 
   // Package carousel offset
   const [pkgStart, setPkgStart] = useState(0);
 
-  // Interactive Survey Calendar state (default December 2026)
+  // Interactive Survey Calendar state
   const [calYear, setCalYear] = useState(2026);
-  const [calMonth, setCalMonth] = useState(11); // 0-indexed (11 = December)
+  const [calMonth, setCalMonth] = useState(11); // December
   const [selectedDay, setSelectedDay] = useState<number>(15);
+  const [selectedSlot, setSelectedSlot] = useState<string>('11:30 AM');
 
   // Client reviews carousel offset
   const [reviewOffset, setReviewOffset] = useState(0);
 
+  // Interactive Project Detail Modal state when clicking marquee slide cards
+  const [selectedProject, setSelectedProject] = useState<ProjectCase | null>(null);
+
   const visiblePackages = useMemo(() => {
+    const pkgs = siteContent.packages;
+    if (pkgs.length === 0) return [];
     const res = [];
-    for (let i = 0; i < 3; i++) {
-      res.push(PACKAGE_CARDS[(pkgStart + i) % PACKAGE_CARDS.length]);
+    const count = Math.min(3, pkgs.length);
+    for (let i = 0; i < count; i++) {
+      res.push(pkgs[(pkgStart + i) % pkgs.length]);
     }
     return res;
-  }, [pkgStart]);
+  }, [pkgStart, siteContent.packages]);
+
+  const activeReviewsList = useMemo(() => {
+    const filtered = reviews.filter((r) => r.visible);
+    return filtered.length > 0 ? filtered : reviews;
+  }, [reviews]);
 
   const visibleReviews = useMemo(() => {
+    if (activeReviewsList.length === 0) return [];
+    const count = Math.min(4, activeReviewsList.length);
     const res = [];
-    for (let i = 0; i < 4; i++) {
-      res.push(CLIENT_REVIEWS[(reviewOffset + i) % CLIENT_REVIEWS.length]);
+    for (let i = 0; i < count; i++) {
+      res.push({
+        review: activeReviewsList[(reviewOffset + i) % activeReviewsList.length],
+        tilt: TILT_STYLES[i % TILT_STYLES.length],
+      });
     }
     return res;
-  }, [reviewOffset]);
+  }, [reviewOffset, activeReviewsList]);
 
   // Calendar grid generation
   const calendarDays = useMemo(() => {
-    const firstDayJs = new Date(calYear, calMonth, 1).getDay(); // 0=Sun..6=Sat
-    const mondayOffset = (firstDayJs + 6) % 7; // Convert to Mon=0..Sun=6
+    const firstDayJs = new Date(calYear, calMonth, 1).getDay();
+    const mondayOffset = (firstDayJs + 6) % 7;
     const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
     const cells: Array<{ day: number | null; status: 'empty' | 'available' | 'busy' | 'selected' }> =
       [];
@@ -213,7 +111,7 @@ export function HomePage() {
     }
     for (let d = 1; d <= daysInMonth; d++) {
       const weekday = (mondayOffset + d - 1) % 7;
-      // Sunday closed (weekday === 6), plus a couple busy engineering days
+      // Sunday closed (weekday === 6), plus a couple booked dates
       const isBusy = weekday === 6 || d === 10 || d === 24;
       const status = d === selectedDay ? 'selected' : isBusy ? 'busy' : 'available';
       cells.push({ day: d, status });
@@ -229,33 +127,33 @@ export function HomePage() {
     setSelectedDay(14);
   };
 
-  const marqueeProjects = [...PROJECTS, ...PROJECTS];
+  const formattedSelectedIsoDate = `${calYear}-${String(calMonth + 1).padStart(2, '0')}-${String(
+    selectedDay
+  ).padStart(2, '0')}`;
+
+  const marqueeProjects = [...projects, ...projects];
 
   return (
     <div className="bg-white text-slate-900">
-      {/* 1. ROUNDED ARCHITECTURAL HERO FRAME (Matches Reference Composition) */}
+      {/* 1. ROUNDED ARCHITECTURAL HERO FRAME */}
       <section className="px-3 sm:px-6 pt-3 sm:pt-5 pb-10">
         <div className="max-w-[1340px] mx-auto relative rounded-[26px] sm:rounded-[32px] overflow-hidden min-h-[580px] sm:min-h-[650px] bg-[#061830] shadow-xl">
-          <img
-            src={BRAND_ASSETS.images.skarduVilla}
-            alt="Pak Macron Solar PV Residence in Skardu"
-            referrerPolicy="no-referrer"
+          <SmartImage
+            src={siteContent.heroBgImage}
+            alt={`${siteContent.companyName} Solar PV Residence`}
             className="absolute inset-0 w-full h-full object-cover"
           />
-          {/* Measured editorial contrast scrim */}
           <div className="absolute inset-0 bg-gradient-to-t from-[#061830]/90 via-[#061830]/35 to-[#061830]/60" />
 
-          {/* Hero Inner Content Grid */}
           <div className="relative z-10 min-h-[580px] sm:min-h-[650px] p-6 sm:p-10 lg:p-14 flex flex-col justify-between pt-28 sm:pt-32">
             {/* Top-Right Subtext Lead */}
             <div className="flex justify-end">
               <p className="max-w-xs text-right text-xs sm:text-sm text-white/90 leading-relaxed font-normal">
-                Ready for Zero Load-Shedding? Schedule Your Skardu Site Survey and Switch to Clean
-                Baltistan Solar Power.
+                {siteContent.heroSubtext}
               </p>
             </div>
 
-            {/* Bottom Split: Left Giant Display Title + Right Circular Orbital Showcase */}
+            {/* Bottom Split: Left Display Title + Right Circular Orbital Showcase */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end mt-8">
               <motion.div
                 initial={{ opacity: 0, y: 18 }}
@@ -267,75 +165,74 @@ export function HomePage() {
                   className="font-display font-medium tracking-tight text-white leading-[1.03]"
                   style={{ fontSize: 'clamp(2.5rem, 4.8vw, 4.25rem)', textWrap: 'balance' }}
                 >
-                  Power Your
+                  {siteContent.heroHeadlineLine1}
                   <br />
-                  Skardu Property
+                  {siteContent.heroHeadlineLine2}
                   <br />
-                  Today!
+                  {siteContent.heroHeadlineLine3}
                 </h1>
               </motion.div>
 
-              {/* Circular Orbital Inset matching the reference circle + arc + 3 dots */}
-              <div className="lg:col-span-5 flex justify-start lg:justify-end">
-                <div className="relative flex items-center">
-                  {/* Left Curved Label Nodes */}
-                  <div className="flex flex-col justify-between h-[180px] sm:h-[210px] mr-3 sm:mr-4 text-right z-10 py-2">
-                    {HERO_ORBIT_MODES.map((mode, idx) => {
-                      const active = idx === orbitIndex;
-                      return (
-                        <button
-                          key={mode.id}
-                          type="button"
-                          onClick={() => {
-                            soundEngine.playKeyClick(idx + 4);
-                            setOrbitIndex(idx);
-                          }}
-                          className={`group flex items-center justify-end gap-2.5 text-xs sm:text-sm transition-colors ${
-                            active
-                              ? 'text-[#F0AC00] font-semibold'
-                              : 'text-white/85 hover:text-white'
-                          }`}
-                        >
-                          <span>{mode.label}</span>
-                          <span
-                            className={`w-2.5 h-2.5 rounded-full border-2 transition-transform ${
+              {/* Circular Orbital Inset */}
+              {activeOrbit && (
+                <div className="lg:col-span-5 flex justify-start lg:justify-end">
+                  <div className="relative flex items-center">
+                    <div className="flex flex-col justify-between h-[180px] sm:h-[210px] mr-3 sm:mr-4 text-right z-10 py-2">
+                      {orbits.map((mode, idx) => {
+                        const active = idx === orbitIndex % orbits.length;
+                        return (
+                          <button
+                            key={mode.id}
+                            type="button"
+                            onClick={() => {
+                              soundEngine.playKeyClick(idx + 4);
+                              setOrbitIndex(idx);
+                            }}
+                            className={`group flex items-center justify-end gap-2.5 text-xs sm:text-sm transition-colors cursor-pointer ${
                               active
-                                ? 'bg-[#F0AC00] border-white scale-125'
-                                : 'bg-white border-white/80 group-hover:scale-110'
+                                ? 'text-[#F0AC00] font-semibold'
+                                : 'text-white/85 hover:text-white'
                             }`}
-                          />
-                        </button>
-                      );
-                    })}
-                  </div>
+                          >
+                            <span>{mode.label}</span>
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full border-2 transition-transform ${
+                                active
+                                  ? 'bg-[#F0AC00] border-white scale-125'
+                                  : 'bg-white border-white/80 group-hover:scale-110'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                  {/* Circular Photo Frame with Outer Orbital Ring */}
-                  <div className="relative w-[190px] h-[190px] sm:w-[230px] sm:h-[230px] rounded-full p-2 border border-white/55">
-                    <div className="w-full h-full rounded-full overflow-hidden bg-slate-800 relative">
-                      <img
-                        src={activeOrbit.image}
-                        alt={activeOrbit.caption}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover transition-opacity duration-300"
-                      />
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 py-2 text-center">
-                        <span className="text-[11px] font-medium text-white">
-                          {activeOrbit.caption}
-                        </span>
+                    <div className="relative w-[190px] h-[190px] sm:w-[230px] sm:h-[230px] rounded-full p-2 border border-white/55">
+                      <div className="w-full h-full rounded-full overflow-hidden bg-slate-800 relative">
+                        <SmartImage
+                          src={activeOrbit.image}
+                          alt={activeOrbit.caption}
+                          className="w-full h-full object-cover transition-opacity duration-300"
+                        />
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 py-2 text-center">
+                          <span className="text-[11px] font-medium text-white">
+                            {activeOrbit.caption}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 2. PACKAGE CAROUSEL (LEFT) + LIVE AVAILABILITY CALENDAR (RIGHT) */}
+      {/* 2. PACKAGE CAROUSEL (LEFT) + SOLAR SURVEY AVAILABILITY CALENDAR (RIGHT) */}
       <section className="py-10 sm:py-14 max-w-[1280px] mx-auto px-5 sm:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Left 7 Cols: 3-Card Package Strip + Title + Booking CTA + Arrows */}
+          {/* Left 7 Cols: 3-Card Package Strip + Title + Booking Modal CTA */}
           <div className="lg:col-span-7 space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {visiblePackages.map((pkg) => (
@@ -345,10 +242,9 @@ export function HomePage() {
                   onClick={() => soundEngine.playKeyClick(2)}
                   className="group relative rounded-2xl overflow-hidden aspect-[4/3.6] bg-slate-200 block"
                 >
-                  <img
+                  <SmartImage
                     src={pkg.image}
                     alt={pkg.title}
-                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-black/25" />
@@ -369,34 +265,36 @@ export function HomePage() {
                   className="text-2xl sm:text-3xl font-display font-semibold text-slate-900 tracking-tight leading-tight"
                   style={{ textWrap: 'balance' }}
                 >
-                  Choose the Best Solar System for Your Property!
+                  {siteContent.packagesHeading}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-                  Engineered for residential homes, hotels, and cold storages in Skardu since{' '}
-                  {COMPANY_INFO.foundedYear} with Tier-1 panels and warranty-backed inverters.
+                  {siteContent.packagesSubtext}
                 </p>
                 <div className="pt-1">
-                  <Link
-                    to="/book"
-                    onClick={() => soundEngine.playKeyClick(5)}
-                    className="inline-flex items-center gap-2.5 pl-4 pr-1.5 py-1.5 rounded-full border border-slate-300 hover:border-[#0057A8] text-xs font-semibold text-slate-900 transition-colors"
+                  <button
+                    type="button"
+                    onClick={() => openBookingModal()}
+                    className="inline-flex items-center gap-2.5 pl-4 pr-1.5 py-1.5 rounded-full border border-slate-300 hover:border-[#0057A8] text-xs font-semibold text-slate-900 transition-colors cursor-pointer"
                   >
-                    <span>Booking</span>
+                    <span>{siteContent.packagesCtaLabel || 'Booking'}</span>
                     <span className="w-7 h-7 rounded-full bg-[#061830] text-[#F0AC00] flex items-center justify-center">
                       <ArrowUpRight className="w-3.5 h-3.5" />
                     </span>
-                  </Link>
+                  </button>
                 </div>
               </div>
 
-              {/* Carousel Navigation Arrows */}
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   aria-label="Previous solar packages"
                   onClick={() => {
                     soundEngine.playKeyClick(1);
-                    setPkgStart((prev) => (prev - 1 + PACKAGE_CARDS.length) % PACKAGE_CARDS.length);
+                    setPkgStart(
+                      (prev) =>
+                        (prev - 1 + siteContent.packages.length) %
+                        Math.max(1, siteContent.packages.length)
+                    );
                   }}
                   className="w-9 h-9 rounded-full border border-slate-300 hover:border-[#0057A8] flex items-center justify-center text-slate-600 hover:text-[#0057A8] transition-colors"
                 >
@@ -407,7 +305,9 @@ export function HomePage() {
                   aria-label="Next solar packages"
                   onClick={() => {
                     soundEngine.playKeyClick(3);
-                    setPkgStart((prev) => (prev + 1) % PACKAGE_CARDS.length);
+                    setPkgStart(
+                      (prev) => (prev + 1) % Math.max(1, siteContent.packages.length)
+                    );
                   }}
                   className="w-9 h-9 rounded-full border border-slate-300 hover:border-[#0057A8] flex items-center justify-center text-slate-600 hover:text-[#0057A8] transition-colors"
                 >
@@ -417,14 +317,14 @@ export function HomePage() {
             </div>
           </div>
 
-          {/* Right 5 Cols: Interactive Survey Availability Calendar */}
+          {/* Right 5 Cols: Solar Survey Availability Calendar */}
           <div className="lg:col-span-5 space-y-4">
             <h2 className="text-xl sm:text-2xl font-display font-medium text-slate-900 text-center lg:text-left">
-              Check Survey Availability On This Calendar
+              {siteContent.calendarHeading}
             </h2>
 
-            <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">
-              <div className="flex items-center justify-between mb-4">
+            <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between">
                 <button
                   type="button"
                   aria-label="Previous month"
@@ -446,7 +346,7 @@ export function HomePage() {
                 </button>
               </div>
 
-              <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-slate-400 mb-2">
+              <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-slate-400">
                 {WEEKDAYS.map((w, idx) => (
                   <span key={`${w}-${idx}`}>{w}</span>
                 ))}
@@ -468,12 +368,12 @@ export function HomePage() {
                         soundEngine.playKeyClick(cell.day! % 10);
                         setSelectedDay(cell.day!);
                       }}
-                      className={`h-9 rounded-full flex items-center justify-center transition-colors tabular-nums ${
+                      className={`h-9 rounded-full flex items-center justify-center transition-all tabular-nums ${
                         isSelected
-                          ? 'bg-[#0057A8] text-white font-bold shadow-xs'
+                          ? 'bg-[#0057A8] text-white font-bold shadow-sm scale-105'
                           : isBusy
-                            ? 'bg-amber-100/70 text-amber-800 cursor-not-allowed'
-                            : 'hover:bg-[#F0AC00]/20 text-slate-800 font-medium'
+                            ? 'bg-amber-100/75 text-amber-800 cursor-not-allowed'
+                            : 'hover:bg-[#F0AC00]/20 text-slate-800 font-medium cursor-pointer'
                       }`}
                     >
                       {cell.day}
@@ -482,51 +382,81 @@ export function HomePage() {
                 })}
               </div>
 
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="text-slate-500">
-                  Selected:{' '}
-                  <strong className="text-slate-900 font-mono">
-                    {MONTH_NAMES[calMonth].slice(0, 3)} {selectedDay}, {calYear}
-                  </strong>
-                </span>
-                <button
+              {/* Available Engineer Survey Slots + Prominent Confirm Date Button */}
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span className="flex items-center gap-1 font-medium text-slate-700">
+                    <Clock className="w-3.5 h-3.5 text-[#0057A8]" />
+                    Skardu Survey Slots ({MONTH_NAMES[calMonth].slice(0, 3)} {selectedDay})
+                  </span>
+                  <span className="font-mono text-emerald-700 font-semibold">Engineer Available</span>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5">
+                  {SURVEY_SLOTS.map((slot, sIdx) => (
+                    <button
+                      key={slot}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playKeyClick(sIdx + 2);
+                        setSelectedSlot(slot);
+                      }}
+                      className={`py-1.5 rounded-lg text-[11px] font-mono transition-colors ${
+                        selectedSlot === slot
+                          ? 'bg-[#061830] text-[#F0AC00] font-semibold'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {slot}
+                    </button>
+                  ))}
+                </div>
+
+                <motion.button
+                  key={`${formattedSelectedIsoDate}-${selectedSlot}`}
+                  initial={{ scale: 0.98 }}
+                  animate={{ scale: 1 }}
+                  transition={{ duration: 0.2 }}
                   type="button"
                   onClick={() => {
                     soundEngine.playSuccessChime();
-                    const mm = String(calMonth + 1).padStart(2, '0');
-                    const dd = String(selectedDay).padStart(2, '0');
-                    navigate(`/book?date=${calYear}-${mm}-${dd}`);
+                    openBookingModal({
+                      preferredDate: formattedSelectedIsoDate,
+                      serviceType: `Skardu Solar Roof Survey (${selectedSlot})`,
+                    });
                   }}
-                  className="text-xs font-semibold text-[#0057A8] hover:text-[#D99500] inline-flex items-center gap-1"
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
                 >
-                  Confirm Date <ArrowUpRight className="w-3.5 h-3.5" />
-                </button>
+                  <CalendarCheck2 className="w-4 h-4 text-[#F0AC00]" />
+                  <span>
+                    Confirm Date ({MONTH_NAMES[calMonth].slice(0, 3)} {selectedDay} · {selectedSlot})
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5" />
+                </motion.button>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. 5-CARD STAGGERED HEIGHT SHOWCASE ("Premier Solar Systems & Services") */}
+      {/* 3. 5-CARD STAGGERED HEIGHT SHOWCASE */}
       <section className="py-14 max-w-[1280px] mx-auto px-5 sm:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <p className="max-w-xs text-xs sm:text-sm text-slate-500 leading-relaxed">
-            Experience dependable solar performance tailored to Skardu homes, commercial lodges,
-            and high-load facilities.
+            {siteContent.facilitiesLeadText}
           </p>
           <h2
             className="text-2xl sm:text-4xl font-display font-medium text-slate-900 tracking-tight md:text-right max-w-md"
             style={{ textWrap: 'balance' }}
           >
-            Premier Solar Systems and Engineering Services
+            {siteContent.facilitiesHeading}
           </h2>
         </div>
 
-        {/* 5 Staggered Vertical Photo Cards (Center Tallest, Flanking Medium, Outer Shorter) */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 items-center">
-          {STAGGERED_FACILITIES.map((item, idx) => (
+          {siteContent.facilities.map((item, idx) => (
             <motion.div
-              key={item.title}
+              key={item.id}
               initial={{ opacity: 0, y: 18 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.2 }}
@@ -538,10 +468,9 @@ export function HomePage() {
                 onClick={() => soundEngine.playKeyClick(idx)}
                 className={`group relative block rounded-2xl overflow-hidden bg-slate-200 h-[260px] ${item.heightClass}`}
               >
-                <img
+                <SmartImage
                   src={item.image}
                   alt={item.title}
-                  referrerPolicy="no-referrer"
                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
@@ -559,32 +488,30 @@ export function HomePage() {
             onClick={() => soundEngine.playKeyClick(4)}
             className="inline-block px-6 py-2 rounded-full border border-slate-300 hover:border-[#0057A8] text-xs font-semibold text-slate-800 hover:text-[#0057A8] transition-colors"
           >
-            See All
+            {siteContent.facilitiesCtaLabel || 'See All'}
           </Link>
         </div>
       </section>
 
-      {/* 4. 4-PHOTO ASYMMETRIC MOSAIC ("Engineered for Skardu's Terrain and Climate") */}
+      {/* 4. 4-PHOTO ASYMMETRIC MOSAIC */}
       <section className="py-14 max-w-[1280px] mx-auto px-5 sm:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8">
           <h2
             className="text-2xl sm:text-4xl font-display font-medium text-slate-900 tracking-tight max-w-md"
             style={{ textWrap: 'balance' }}
           >
-            Engineered for Skardu’s Terrain and Climate
+            {siteContent.terrainHeading}
           </h2>
           <div className="max-w-sm space-y-3">
             <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
-              Led by Solar Project Engineer {COMPANY_INFO.leadEngineer.name} (
-              {COMPANY_INFO.leadEngineer.experience}), every array is built for Baltistan sun and
-              snow loads.
+              {siteContent.terrainDescription}
             </p>
             <Link
               to="/projects"
               onClick={() => soundEngine.playKeyClick(3)}
               className="inline-flex items-center gap-2.5 pl-4 pr-1.5 py-1.5 rounded-full border border-slate-300 hover:border-[#0057A8] text-xs font-semibold text-slate-900 transition-colors"
             >
-              <span>More Info</span>
+              <span>{siteContent.terrainCtaLabel || 'More Info'}</span>
               <span className="w-7 h-7 rounded-full bg-[#061830] text-[#F0AC00] flex items-center justify-center">
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </span>
@@ -594,64 +521,58 @@ export function HomePage() {
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
           <div className="md:col-span-4 h-[320px] md:h-[440px] rounded-2xl overflow-hidden bg-slate-200 relative group">
-            <img
-              src={BRAND_ASSETS.images.skarduVilla}
+            <SmartImage
+              src={siteContent.terrainImageLeft}
               alt="Residential solar roof installation in Skardu"
-              referrerPolicy="no-referrer"
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
           </div>
 
           <div className="md:col-span-4 grid grid-rows-2 gap-4 h-[380px] md:h-[440px]">
             <div className="rounded-2xl overflow-hidden bg-slate-200 relative group">
-              <img
-                src={BRAND_ASSETS.images.panelDetail}
+              <SmartImage
+                src={siteContent.terrainImageTopCenter}
                 alt="High-efficiency monocrystalline solar cells"
-                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
               />
             </div>
             <div className="rounded-2xl overflow-hidden bg-slate-200 relative group">
-              <img
-                src={BRAND_ASSETS.images.engineerInspection}
-                alt="Engineer Ikhlaq Hussain conducting solar inspection"
-                referrerPolicy="no-referrer"
+              <SmartImage
+                src={siteContent.terrainImageBottomCenter}
+                alt={`${siteContent.leadEngineerName} conducting solar inspection`}
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
               />
             </div>
           </div>
 
           <div className="md:col-span-4 h-[320px] md:h-[440px] rounded-2xl overflow-hidden bg-slate-200 relative group">
-            <img
-              src={BRAND_ASSETS.images.industrialMicrogrid}
+            <SmartImage
+              src={siteContent.terrainImageRight}
               alt="Industrial solar microgrid in Baltistan valley"
-              referrerPolicy="no-referrer"
               className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
           </div>
         </div>
       </section>
 
-      {/* 5. INTERACTIVE 3D SOLAR EXPLORER & SOUND-ENABLED CALCULATOR LAB (Mid-to-Lower Home) */}
+      {/* 5. INTERACTIVE 3D SOLAR EXPLORER & SOUND-ENABLED CALCULATOR LAB */}
       <section className="py-16 bg-slate-50 border-y border-slate-200">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8 space-y-12">
-          {/* 3D Interactive Solar & Battery Station */}
           <div>
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
               <div>
                 <p className="text-xs font-semibold text-[#0057A8] tracking-wide mb-1">
-                  Interactive 3D System Visualizer
+                  {siteContent.labKicker}
                 </p>
                 <h2
                   className="text-2xl sm:text-3xl font-display font-semibold text-slate-900 tracking-tight"
                   style={{ textWrap: 'balance' }}
                 >
-                  Inspect Our 3D Solar Array & Storage Architecture
+                  {siteContent.labHeading}
                 </h2>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 max-w-sm">
-                Drag to orbit, adjust the Skardu sun angle, and switch between 5 kW, 15 kW, and 50
-                kW configurations.
+                {siteContent.labSubtext}
               </p>
             </div>
 
@@ -660,91 +581,172 @@ export function HomePage() {
             </div>
           </div>
 
-          {/* Sound-Enabled Solar & Load Calculator Suite */}
           <div id="calculator">
             <SolarCalculatorSuite compact />
           </div>
         </div>
       </section>
 
-      {/* LEFT-TO-RIGHT SMOOTH PROJECT SLIDE REEL */}
+      {/* LEFT-TO-RIGHT CLICKABLE PROJECT SLIDE REEL (Opens Multi-Photo Case Modal) */}
       <section className="py-10 bg-white overflow-hidden border-b border-slate-100">
+        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 mb-4 flex items-center justify-between">
+          <p className="text-xs font-semibold text-slate-500">
+            {siteContent.pageExtras.projectsReelCaption}
+          </p>
+          <Link to="/projects" className="text-xs font-semibold text-[#0057A8] hover:underline">
+            All Case Studies →
+          </Link>
+        </div>
+
         <div className="marquee-pause overflow-hidden">
           <div className="flex gap-4 w-max animate-marquee-ltr">
-            {marqueeProjects.map((project, idx) => (
-              <Link
-                key={`slide-${project.id}-${idx}`}
-                to="/projects"
-                onClick={() => soundEngine.playKeyClick(idx % 6)}
-                className="w-[290px] shrink-0 rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden hover:border-[#0057A8] transition-colors"
-              >
-                <div className="aspect-[16/10] bg-slate-200 overflow-hidden">
-                  <img
-                    src={project.image}
-                    alt={project.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-                <div className="p-3.5 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-900 truncate">{project.title}</p>
-                    <p className="text-[11px] text-slate-500 truncate">{project.location}</p>
+            {marqueeProjects.map((project, idx) => {
+              const photoCount = Math.max(
+                1,
+                new Set([project.image, ...(project.galleryImages || [])].filter(Boolean)).size
+              );
+              return (
+                <button
+                  type="button"
+                  key={`slide-${project.id}-${idx}`}
+                  onClick={() => {
+                    soundEngine.playKeyClick(idx % 6);
+                    setSelectedProject(project);
+                  }}
+                  className="w-[290px] shrink-0 rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden hover:border-[#0057A8] hover:shadow-md transition-all text-left cursor-pointer"
+                >
+                  <div className="aspect-[16/10] bg-slate-200 overflow-hidden relative">
+                    <SmartImage
+                      src={project.image}
+                      alt={project.title}
+                      className="w-full h-full object-cover"
+                    />
+                    {project.status && project.status !== 'Completed' && (
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-amber-400 text-[#061830] text-[10px] font-bold">
+                        {project.status}
+                      </span>
+                    )}
+                    {photoCount > 1 && (
+                      <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-xs text-[10px] font-mono text-white">
+                        <Images className="w-3 h-3 text-[#F0AC00]" />
+                        {photoCount}
+                      </span>
+                    )}
                   </div>
-                  <span className="font-mono text-xs font-bold text-[#0057A8] shrink-0">
-                    {project.capacityKw} kW
-                  </span>
-                </div>
-              </Link>
-            ))}
+                  <div className="p-3.5 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-slate-900 truncate">{project.title}</p>
+                      <p className="text-[11px] text-slate-500 truncate">{project.location}</p>
+                    </div>
+                    <span className="font-mono text-xs font-bold text-[#0057A8] shrink-0 tabular-nums">
+                      {project.capacityKw} kW
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>
 
-      {/* 6. TILTED CLIENT TESTIMONIALS CAROUSEL ("The Words of Our Clients!") */}
+      {/* 6. TILTED GOOGLE MAPS CLIENT REVIEWS ("The Words of Our Clients!") */}
       <section className="py-16 bg-slate-50/70 overflow-hidden border-b border-slate-200">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8">
-          <div className="text-center max-w-lg mx-auto mb-12">
+          <div className="text-center max-w-xl mx-auto mb-12 space-y-2.5">
+            <a
+              href={siteContent.googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-xs font-semibold text-[#0057A8] hover:underline"
+            >
+              <span className="inline-flex items-center gap-0.5 text-[#F0AC00]">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Star key={n} className="w-3.5 h-3.5 fill-[#F0AC00]" />
+                ))}
+              </span>
+              <span className="font-mono">{siteContent.googleMapsRating}</span>
+              <span>· {siteContent.googleMapsReviewCount}</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+
             <h2 className="text-3xl sm:text-4xl font-display font-semibold text-slate-900 tracking-tight">
-              The Words of Our Clients!
+              {siteContent.reviewsHeading}
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-2.5 leading-relaxed">
-              From residential hybrid roofs in Tufail Colony to commercial microgrids across
-              Baltistan, hear directly from our customers.
+            <p className="text-xs sm:text-sm text-slate-500 leading-relaxed">
+              {siteContent.reviewsSubtext}
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch pb-4">
-            {visibleReviews.map((review) => (
-              <div
-                key={review.name}
-                className={`rounded-2xl bg-white border border-slate-200/90 p-6 shadow-sm flex flex-col justify-between gap-5 transition-transform duration-300 ${review.tilt}`}
-              >
-                <div>
-                  <p className="text-xs font-medium text-[#0057A8] mb-3">{review.location}</p>
-                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                    {review.quote}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3 pt-2 border-t border-slate-100">
-                  <div className="w-9 h-9 rounded-full bg-[#061830] text-[#F0AC00] font-mono text-xs font-bold flex items-center justify-center shrink-0">
-                    {review.initials}
+            {visibleReviews.map(({ review, tilt }, idx) => {
+              const initials = review.name
+                .split(' ')
+                .map((w) => w[0])
+                .slice(0, 2)
+                .join('')
+                .toUpperCase();
+              return (
+                <motion.a
+                  key={`${review.id}-${idx}`}
+                  href={review.reviewUrl || siteContent.googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => soundEngine.playKeyClick(idx + 3)}
+                  initial={{ opacity: 0, y: 16 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.15 }}
+                  transition={{ duration: 0.35, delay: idx * 0.05 }}
+                  className={`group rounded-2xl bg-white border border-slate-200/90 hover:border-[#0057A8] p-6 shadow-sm hover:shadow-md flex flex-col justify-between gap-5 transition-all duration-300 hover:rotate-0 hover:-translate-y-1.5 ${tilt}`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <p className="text-xs font-medium text-[#0057A8] truncate">
+                        {review.location}
+                      </p>
+                      <span className="inline-flex items-center gap-0.5 text-amber-500 shrink-0">
+                        {Array.from({ length: Math.min(5, Math.max(1, review.rating)) }).map(
+                          (_, s) => (
+                            <Star key={s} className="w-3 h-3 fill-[#F0AC00] text-[#F0AC00]" />
+                          )
+                        )}
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                      “{review.quote}”
+                    </p>
                   </div>
-                  <span className="text-sm font-semibold text-slate-900">{review.name}</span>
-                </div>
-              </div>
-            ))}
+
+                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-full bg-[#061830] text-[#F0AC00] font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                        {initials || 'PM'}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="block text-sm font-semibold text-slate-900 truncate">
+                          {review.name}
+                        </span>
+                        <span className="block text-[10px] text-slate-400 truncate">
+                          {review.dateLabel || 'Google Maps Review'}
+                        </span>
+                      </div>
+                    </div>
+                    <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#0057A8] shrink-0" />
+                  </div>
+                </motion.a>
+              );
+            })}
           </div>
 
-          <div className="mt-8 flex items-center justify-center gap-2.5">
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               aria-label="Previous client testimonials"
               onClick={() => {
                 soundEngine.playKeyClick(1);
                 setReviewOffset(
-                  (prev) => (prev - 1 + CLIENT_REVIEWS.length) % CLIENT_REVIEWS.length
+                  (prev) =>
+                    (prev - 1 + activeReviewsList.length) %
+                    Math.max(1, activeReviewsList.length)
                 );
               }}
               className="w-9 h-9 rounded-full border border-slate-300 bg-white hover:border-[#0057A8] flex items-center justify-center text-slate-600 hover:text-[#0057A8] transition-colors"
@@ -756,12 +758,23 @@ export function HomePage() {
               aria-label="Next client testimonials"
               onClick={() => {
                 soundEngine.playKeyClick(3);
-                setReviewOffset((prev) => (prev + 1) % CLIENT_REVIEWS.length);
+                setReviewOffset(
+                  (prev) => (prev + 1) % Math.max(1, activeReviewsList.length)
+                );
               }}
               className="w-9 h-9 rounded-full border border-slate-300 bg-white hover:border-[#0057A8] flex items-center justify-center text-slate-600 hover:text-[#0057A8] transition-colors"
             >
               <ArrowRight className="w-4 h-4" />
             </button>
+            <a
+              href={siteContent.googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="ml-2 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0057A8] hover:underline"
+            >
+              View All on Google Maps
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
           </div>
         </div>
       </section>
@@ -771,31 +784,30 @@ export function HomePage() {
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-5 space-y-4">
             <p className="text-xs font-semibold text-[#0057A8] tracking-wide">
-              Visit or Schedule Our Team
+              {siteContent.pageExtras.homeBookingKicker}
             </p>
             <h2
               className="text-2xl sm:text-3xl font-display font-semibold text-slate-900 tracking-tight"
               style={{ textWrap: 'balance' }}
             >
-              Book a Site Survey with Engineer {COMPANY_INFO.leadEngineer.name}
+              {siteContent.pageExtras.homeBookingHeading}
             </h2>
             <p className="text-sm text-slate-600 leading-relaxed">
-              {COMPANY_INFO.leadEngineer.bio}
+              {siteContent.leadEngineerBio}
             </p>
 
             <div className="rounded-2xl overflow-hidden border border-slate-200 bg-white">
               <div className="aspect-[16/10] bg-slate-200 overflow-hidden">
-                <img
-                  src={BRAND_ASSETS.images.engineerInspection}
-                  alt="Ikhlaq Hussain Solar Project Engineer in Skardu"
-                  referrerPolicy="no-referrer"
+                <SmartImage
+                  src={siteContent.terrainImageBottomCenter}
+                  alt={`${siteContent.leadEngineerName} Solar Project Engineer in Skardu`}
                   className="w-full h-full object-cover"
                 />
               </div>
               <div className="p-4 text-xs text-slate-600 space-y-1">
-                <p className="font-semibold text-slate-900">{COMPANY_INFO.address}</p>
+                <p className="font-semibold text-slate-900">{siteContent.address}</p>
                 <p>
-                  Hours: {COMPANY_INFO.hours} · WhatsApp: {COMPANY_INFO.whatsappNumber}
+                  Hours: {siteContent.hours} · WhatsApp: {siteContent.whatsappNumber}
                 </p>
               </div>
             </div>
@@ -806,6 +818,13 @@ export function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* MULTI-PHOTO PROJECT DETAIL MODAL */}
+      <ProjectDetailModal
+        project={selectedProject}
+        onClose={() => setSelectedProject(null)}
+        showViewAllLink
+      />
     </div>
   );
 }

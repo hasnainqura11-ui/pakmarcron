@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ExternalLink, MessageCircle, Send, X } from 'lucide-react';
-import { COMPANY_INFO } from '../data/companyData';
+import { useFirebase } from '../context/FirebaseContext';
 import { soundEngine } from '../utils/soundEngine';
 
 interface ChatMessage {
@@ -22,47 +22,15 @@ function getNowLabel(): string {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
-function generateBotReply(input: string): string {
-  const q = input.toLowerCase();
-
-  if (q.includes('price') || q.includes('5 kw') || q.includes('10 kw') || q.includes('cost') || q.includes('rate')) {
-    return (
-      'In Skardu, a turnkey 5 kW Hybrid system typically starts around PKR 7.2 – 8.5 Lac depending on battery type (Tubular vs. LiFePO4), while 10 kW ranges from PKR 13.5 – 16.5 Lac. Use our Solar Calculator or share your monthly bill so Engineer Ikhlaq Hussain can prepare an exact BoQ.'
-    );
-  }
-  if (q.includes('survey') || q.includes('book') || q.includes('visit') || q.includes('appointment')) {
-    return (
-      'We schedule Skardu site surveys Monday–Saturday between 9:00 AM and 5:00 PM. You can book directly on the Book Survey page, or tap "Open Real WhatsApp" below to confirm your roof inspection slot with our team.'
-    );
-  }
-  if (q.includes('address') || q.includes('location') || q.includes('hour') || q.includes('office') || q.includes('where')) {
-    return (
-      `Our office is located at ${COMPANY_INFO.address}. Office hours are ${COMPANY_INFO.hours}. We have served Skardu and Gilgit-Baltistan since 2018.`
-    );
-  }
-  if (q.includes('inverter') || q.includes('battery') || q.includes('panel') || q.includes('stock') || q.includes('equipment')) {
-    return (
-      'We supply Tier-1 585W N-Type TOPCon Bifacial panels, 8 kW & 15 kW IP65 Hybrid Inverters, 5.12 kWh LiFePO4 lithium packs, galvanized L2 mounting structures, and Schneider/Chint DC/AC protection kits—all stocked for local dispatch in Skardu.'
-    );
-  }
-  if (q.includes('ikhlaq') || q.includes('engineer') || q.includes('team')) {
-    return (
-      'Our projects are led by Engineer Ikhlaq Hussain (Solar Project Engineer, 5+ years of field experience in high-altitude Baltistan PV installations). Every installation includes proper earthing, SPD surge protection, and warranty support.'
-    );
-  }
-  return (
-    `Thank you for contacting ${COMPANY_INFO.name} Skardu! For instant project engineering, equipment orders, or site visits (${COMPANY_INFO.hours}), you can ask about pricing, system sizing, or continue directly on our official WhatsApp at ${COMPANY_INFO.whatsappNumber}.`
-  );
-}
-
 export function WhatsAppChatBot() {
+  const { siteContent } = useFirebase();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome-1',
       sender: 'bot',
-      text: 'Assalam-o-Alaikum! Welcome to Pak Macron Engineering Pvt Ltd, Skardu. Ask about solar system sizing, equipment stock, or booking an engineer visit.',
+      text: `Assalam-o-Alaikum! Welcome to ${siteContent.companyName}. Ask about solar system sizing, equipment stock, or booking an engineer visit.`,
       time: 'Now',
     },
   ]);
@@ -74,6 +42,39 @@ export function WhatsAppChatBot() {
       scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, open]);
+
+  const generateBotReply = (query: string): string => {
+    const q = query.toLowerCase();
+
+    if (q.includes('price') || q.includes('5 kw') || q.includes('10 kw') || q.includes('cost') || q.includes('rate')) {
+      return (
+        `In Skardu, a turnkey 5 kW Hybrid system typically starts around PKR 7.2 – 8.5 Lac depending on battery type (Tubular vs. LiFePO4), while 10 kW ranges from PKR 13.5 – 16.5 Lac. Use our Solar Calculator or share your monthly bill so ${siteContent.leadEngineerName} can prepare an exact BoQ.`
+      );
+    }
+    if (q.includes('survey') || q.includes('book') || q.includes('visit') || q.includes('appointment')) {
+      return (
+        `We schedule Skardu site surveys (${siteContent.hours}). Tap the Booking button at the top of the page to open our instant survey popup, or continue on WhatsApp (${siteContent.whatsappNumber}) to confirm your roof inspection slot.`
+      );
+    }
+    if (q.includes('address') || q.includes('location') || q.includes('hour') || q.includes('office') || q.includes('where')) {
+      return (
+        `Our office is located at ${siteContent.address}. Office hours are ${siteContent.hours}.`
+      );
+    }
+    if (q.includes('inverter') || q.includes('battery') || q.includes('panel') || q.includes('stock') || q.includes('equipment')) {
+      return (
+        'We supply Tier-1 585W N-Type TOPCon Bifacial panels, 8 kW & 15 kW IP65 Hybrid Inverters, 5.12 kWh LiFePO4 lithium packs, galvanized L2 mounting structures, and Schneider/Chint DC/AC protection kits—all stocked for local dispatch in Skardu.'
+      );
+    }
+    if (q.includes('ikhlaq') || q.includes('engineer') || q.includes('team')) {
+      return (
+        `Our projects are led by ${siteContent.leadEngineerName} (${siteContent.leadEngineerRole}, ${siteContent.leadEngineerExperience}). Every installation includes proper earthing, SPD surge protection, and warranty support.`
+      );
+    }
+    return (
+      `Thank you for contacting ${siteContent.companyName}! For instant project engineering, equipment orders, or site visits (${siteContent.hours}), you can ask about pricing, system sizing, or continue directly on our official WhatsApp at ${siteContent.whatsappNumber}.`
+    );
+  };
 
   const sendMessage = (text: string) => {
     const trimmed = text.trim();
@@ -107,10 +108,11 @@ export function WhatsAppChatBot() {
   };
 
   const latestUserQuery = [...messages].reverse().find((m) => m.sender === 'user')?.text;
-  const realWhatsAppUrl = `${COMPANY_INFO.whatsappHref}?text=${encodeURIComponent(
+  const whatsappBase = `https://wa.me/${siteContent.whatsappDigits || '923422900942'}`;
+  const realWhatsAppUrl = `${whatsappBase}?text=${encodeURIComponent(
     latestUserQuery
-      ? `Assalam-o-Alaikum Pak Macron Skardu, regarding: ${latestUserQuery}`
-      : 'Assalam-o-Alaikum Pak Macron Engineering Skardu! I would like solar consultation.'
+      ? `Assalam-o-Alaikum ${siteContent.shortName} Skardu, regarding: ${latestUserQuery}`
+      : `Assalam-o-Alaikum ${siteContent.companyName}! I would like solar consultation.`
   )}`;
 
   return (
@@ -124,9 +126,9 @@ export function WhatsAppChatBot() {
                 <MessageCircle className="w-5 h-5 text-white" />
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-semibold truncate">Pak Macron WhatsApp Desk</p>
+                <p className="text-sm font-semibold truncate">{siteContent.shortName} WhatsApp Desk</p>
                 <p className="text-[11px] text-emerald-100 truncate">
-                  Skardu · {COMPANY_INFO.whatsappNumber}
+                  Skardu · {siteContent.whatsappNumber}
                 </p>
               </div>
             </div>
@@ -189,7 +191,7 @@ export function WhatsAppChatBot() {
             onClick={() => soundEngine.playKeyClick(8)}
             className="px-3.5 py-2 bg-[#25D366]/12 hover:bg-[#25D366]/20 border-t border-emerald-200/60 text-xs font-semibold text-[#075E54] flex items-center justify-between transition-colors"
           >
-            <span>Continue on Real WhatsApp ({COMPANY_INFO.whatsappNumber})</span>
+            <span>Continue on Real WhatsApp ({siteContent.whatsappNumber})</span>
             <ExternalLink className="w-3.5 h-3.5 shrink-0" />
           </a>
 
@@ -216,7 +218,7 @@ export function WhatsAppChatBot() {
         </div>
       )}
 
-      {/* Floating WhatsApp Trigger Button (compact, zero pulsing dots) */}
+      {/* Floating WhatsApp Trigger Button */}
       <button
         type="button"
         onClick={() => {

@@ -1,0 +1,565 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Hardened Primitives ===
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSuperAdmin() {
+      return isEmailVerified() && request.auth.token.email == 'hasnainqura11@gmail.com';
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (
+        isEmailVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(data) {
+      return isEmailVerified() && data.ownerId == request.auth.uid;
+    }
+
+    // === Entity Validation Blueprints ===
+    function isValidEquipment(data, docId) {
+      return data.keys().hasAll([
+        'id', 'name', 'category', 'brand', 'specHighlight', 'warranty',
+        'pricePkr', 'unitLabel', 'description', 'image', 'inStock',
+        'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'name', 'category', 'brand', 'specHighlight', 'warranty',
+        'pricePkr', 'unitLabel', 'description', 'image', 'inStock',
+        'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id) && data.id == docId
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+      && data.category in ['Solar Panels', 'Inverters', 'Batteries', 'Mounting & Protection']
+      && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60
+      && data.specHighlight is string && data.specHighlight.size() >= 2 && data.specHighlight.size() <= 160
+      && data.warranty is string && data.warranty.size() >= 1 && data.warranty.size() <= 80
+      && data.pricePkr is number && data.pricePkr >= 0 && data.pricePkr <= 100000000
+      && data.unitLabel is string && data.unitLabel.size() >= 1 && data.unitLabel.size() <= 40
+      && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
+      && data.image is string && data.image.size() >= 1 && data.image.size() <= 500
+      && data.inStock is bool
+      && isValidId(data.ownerId)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidProjectCore(data, docId) {
+      return isValidId(data.id) && data.id == docId
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+        && data.sector in ['Residential', 'Commercial', 'Industrial']
+        && data.status in ['Completed', 'In Progress', 'Pending']
+        && data.capacityKw is number && data.capacityKw >= 0 && data.capacityKw <= 100000
+        && data.storageKwh is number && data.storageKwh >= 0 && data.storageKwh <= 100000
+        && data.annualMwh is string && data.annualMwh.size() >= 1 && data.annualMwh.size() <= 40;
+    }
+
+    function isValidProjectDetails(data) {
+      return data.savingsNote is string && data.savingsNote.size() >= 2 && data.savingsNote.size() <= 240
+        && data.fullDescription is string && data.fullDescription.size() <= 1500
+        && data.year is string && data.year.size() >= 4 && data.year.size() <= 10
+        && data.completionDate is string && data.completionDate.size() <= 60
+        && data.image is string && data.image.size() >= 1 && data.image.size() <= 500
+        && data.galleryImages is list && data.galleryImages.size() <= 20
+        && (data.galleryImages.size() == 0 || data.galleryImages[0] is string)
+        && data.clientReviewAuthor is string && data.clientReviewAuthor.size() <= 100
+        && data.clientReviewQuote is string && data.clientReviewQuote.size() <= 600
+        && data.clientReviewRating is number && data.clientReviewRating >= 0 && data.clientReviewRating <= 5
+        && isValidId(data.ownerId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, docId) {
+      return data.keys().hasAll([
+        'id', 'title', 'location', 'sector', 'status', 'capacityKw', 'storageKwh',
+        'annualMwh', 'savingsNote', 'fullDescription', 'year', 'completionDate',
+        'image', 'galleryImages', 'clientReviewAuthor', 'clientReviewQuote',
+        'clientReviewRating', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'title', 'location', 'sector', 'status', 'capacityKw', 'storageKwh',
+        'annualMwh', 'savingsNote', 'fullDescription', 'year', 'completionDate',
+        'image', 'galleryImages', 'clientReviewAuthor', 'clientReviewQuote',
+        'clientReviewRating', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && isValidProjectCore(data, docId)
+      && isValidProjectDetails(data);
+    }
+
+    function isValidGoogleReview(data, docId) {
+      return data.keys().hasAll([
+        'id', 'name', 'location', 'rating', 'quote', 'dateLabel',
+        'reviewUrl', 'visible', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'name', 'location', 'rating', 'quote', 'dateLabel',
+        'reviewUrl', 'visible', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id) && data.id == docId
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+      && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+      && data.rating is number && data.rating >= 1 && data.rating <= 5
+      && data.quote is string && data.quote.size() >= 4 && data.quote.size() <= 500
+      && data.dateLabel is string && data.dateLabel.size() >= 2 && data.dateLabel.size() <= 60
+      && data.reviewUrl is string && data.reviewUrl.size() >= 8 && data.reviewUrl.size() <= 500
+      && data.visible is bool
+      && isValidId(data.ownerId)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidQuickLead(data, docId) {
+      return data.keys().hasAll(['id', 'fullName', 'email', 'interest', 'ownerId', 'createdAt'])
+      && data.keys().hasOnly(['id', 'fullName', 'email', 'interest', 'ownerId', 'createdAt'])
+      && isValidId(data.id) && data.id == docId
+      && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+      && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+      && data.interest is string && data.interest.size() <= 80
+      && isValidId(data.ownerId)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidSiteMeta(data) {
+      return data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120
+        && data.shortName is string && data.shortName.size() >= 2 && data.shortName.size() <= 60
+        && data.address is string && data.address.size() >= 2 && data.address.size() <= 200
+        && data.hours is string && data.hours.size() >= 2 && data.hours.size() <= 80
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 30
+        && data.whatsappDigits is string && data.whatsappDigits.size() >= 6 && data.whatsappDigits.size() <= 25
+        && data.googleMapsUrl is string && data.googleMapsUrl.size() >= 8 && data.googleMapsUrl.size() <= 500
+        && data.googleMapsRating is string && data.googleMapsRating.size() >= 1 && data.googleMapsRating.size() <= 10
+        && data.googleMapsReviewCount is string && data.googleMapsReviewCount.size() >= 1 && data.googleMapsReviewCount.size() <= 60
+        && data.leadEngineerName is string && data.leadEngineerName.size() >= 2 && data.leadEngineerName.size() <= 80
+        && data.leadEngineerRole is string && data.leadEngineerRole.size() >= 2 && data.leadEngineerRole.size() <= 100
+        && data.leadEngineerExperience is string && data.leadEngineerExperience.size() >= 2 && data.leadEngineerExperience.size() <= 60
+        && data.leadEngineerBio is string && data.leadEngineerBio.size() >= 4 && data.leadEngineerBio.size() <= 500
+        && data.bookingButtonLabel is string && data.bookingButtonLabel.size() >= 1 && data.bookingButtonLabel.size() <= 40
+        && data.footerDescription is string && data.footerDescription.size() >= 4 && data.footerDescription.size() <= 400
+        && data.footerCopyright is string && data.footerCopyright.size() >= 2 && data.footerCopyright.size() <= 120
+        && data.footerSubtext is string && data.footerSubtext.size() >= 2 && data.footerSubtext.size() <= 160;
+    }
+
+    function isValidSiteHeroAndPkg(data) {
+      return data.heroHeadlineLine1 is string && data.heroHeadlineLine1.size() >= 1 && data.heroHeadlineLine1.size() <= 80
+        && data.heroHeadlineLine2 is string && data.heroHeadlineLine2.size() >= 1 && data.heroHeadlineLine2.size() <= 80
+        && data.heroHeadlineLine3 is string && data.heroHeadlineLine3.size() >= 1 && data.heroHeadlineLine3.size() <= 80
+        && data.heroSubtext is string && data.heroSubtext.size() >= 2 && data.heroSubtext.size() <= 300
+        && data.heroBgImage is string && data.heroBgImage.size() >= 1 && data.heroBgImage.size() <= 500
+        && data.heroOrbits is list && data.heroOrbits.size() <= 6 && (data.heroOrbits.size() == 0 || data.heroOrbits[0] is map)
+        && data.packagesHeading is string && data.packagesHeading.size() >= 2 && data.packagesHeading.size() <= 160
+        && data.packagesSubtext is string && data.packagesSubtext.size() >= 2 && data.packagesSubtext.size() <= 300
+        && data.packagesCtaLabel is string && data.packagesCtaLabel.size() >= 1 && data.packagesCtaLabel.size() <= 40
+        && data.calendarHeading is string && data.calendarHeading.size() >= 2 && data.calendarHeading.size() <= 160
+        && data.packages is list && data.packages.size() <= 12 && (data.packages.size() == 0 || data.packages[0] is map);
+    }
+
+    function isValidSiteSections(data) {
+      return data.facilitiesLeadText is string && data.facilitiesLeadText.size() >= 2 && data.facilitiesLeadText.size() <= 300
+        && data.facilitiesHeading is string && data.facilitiesHeading.size() >= 2 && data.facilitiesHeading.size() <= 160
+        && data.facilitiesCtaLabel is string && data.facilitiesCtaLabel.size() >= 1 && data.facilitiesCtaLabel.size() <= 40
+        && data.facilities is list && data.facilities.size() <= 10 && (data.facilities.size() == 0 || data.facilities[0] is map)
+        && data.terrainHeading is string && data.terrainHeading.size() >= 2 && data.terrainHeading.size() <= 160
+        && data.terrainDescription is string && data.terrainDescription.size() >= 2 && data.terrainDescription.size() <= 300
+        && data.terrainCtaLabel is string && data.terrainCtaLabel.size() >= 1 && data.terrainCtaLabel.size() <= 40
+        && data.terrainImageLeft is string && data.terrainImageLeft.size() >= 1 && data.terrainImageLeft.size() <= 500
+        && data.terrainImageTopCenter is string && data.terrainImageTopCenter.size() >= 1 && data.terrainImageTopCenter.size() <= 500
+        && data.terrainImageBottomCenter is string && data.terrainImageBottomCenter.size() >= 1 && data.terrainImageBottomCenter.size() <= 500
+        && data.terrainImageRight is string && data.terrainImageRight.size() >= 1 && data.terrainImageRight.size() <= 500;
+    }
+
+    function isValidSitePages(data) {
+      return data.labKicker is string && data.labKicker.size() >= 2 && data.labKicker.size() <= 100
+        && data.labHeading is string && data.labHeading.size() >= 2 && data.labHeading.size() <= 160
+        && data.labSubtext is string && data.labSubtext.size() >= 2 && data.labSubtext.size() <= 300
+        && data.reviewsHeading is string && data.reviewsHeading.size() >= 2 && data.reviewsHeading.size() <= 160
+        && data.reviewsSubtext is string && data.reviewsSubtext.size() >= 2 && data.reviewsSubtext.size() <= 300
+        && data.servicesPageTitle is string && data.servicesPageTitle.size() >= 2 && data.servicesPageTitle.size() <= 180
+        && data.servicesPageSubtext is string && data.servicesPageSubtext.size() >= 2 && data.servicesPageSubtext.size() <= 400
+        && data.services is list && data.services.size() <= 12 && (data.services.size() == 0 || data.services[0] is map)
+        && data.equipmentPageTitle is string && data.equipmentPageTitle.size() >= 2 && data.equipmentPageTitle.size() <= 180
+        && data.equipmentPageSubtext is string && data.equipmentPageSubtext.size() >= 2 && data.equipmentPageSubtext.size() <= 400
+        && data.calculatorsPageTitle is string && data.calculatorsPageTitle.size() >= 2 && data.calculatorsPageTitle.size() <= 180
+        && data.calculatorsPageSubtext is string && data.calculatorsPageSubtext.size() >= 2 && data.calculatorsPageSubtext.size() <= 400
+        && data.projectsPageTitle is string && data.projectsPageTitle.size() >= 2 && data.projectsPageTitle.size() <= 180
+        && data.projectsPageSubtext is string && data.projectsPageSubtext.size() >= 2 && data.projectsPageSubtext.size() <= 400
+        && data.pageExtras is map;
+    }
+
+    function isValidSiteContent(data, docId) {
+      return data.keys().hasAll([
+        'id', 'companyName', 'shortName', 'address', 'hours', 'whatsappNumber',
+        'whatsappDigits', 'googleMapsUrl', 'googleMapsRating', 'googleMapsReviewCount',
+        'leadEngineerName', 'leadEngineerRole', 'leadEngineerExperience', 'leadEngineerBio',
+        'bookingButtonLabel', 'footerDescription', 'footerCopyright', 'footerSubtext',
+        'heroHeadlineLine1', 'heroHeadlineLine2', 'heroHeadlineLine3', 'heroSubtext',
+        'heroBgImage', 'heroOrbits', 'packagesHeading', 'packagesSubtext',
+        'packagesCtaLabel', 'calendarHeading', 'packages', 'facilitiesLeadText',
+        'facilitiesHeading', 'facilitiesCtaLabel', 'facilities', 'terrainHeading',
+        'terrainDescription', 'terrainCtaLabel', 'terrainImageLeft',
+        'terrainImageTopCenter', 'terrainImageBottomCenter', 'terrainImageRight',
+        'labKicker', 'labHeading', 'labSubtext', 'reviewsHeading', 'reviewsSubtext',
+        'servicesPageTitle', 'servicesPageSubtext', 'services',
+        'equipmentPageTitle', 'equipmentPageSubtext',
+        'calculatorsPageTitle', 'calculatorsPageSubtext',
+        'projectsPageTitle', 'projectsPageSubtext', 'pageExtras',
+        'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'companyName', 'shortName', 'address', 'hours', 'whatsappNumber',
+        'whatsappDigits', 'googleMapsUrl', 'googleMapsRating', 'googleMapsReviewCount',
+        'leadEngineerName', 'leadEngineerRole', 'leadEngineerExperience', 'leadEngineerBio',
+        'bookingButtonLabel', 'footerDescription', 'footerCopyright', 'footerSubtext',
+        'heroHeadlineLine1', 'heroHeadlineLine2', 'heroHeadlineLine3', 'heroSubtext',
+        'heroBgImage', 'heroOrbits', 'packagesHeading', 'packagesSubtext',
+        'packagesCtaLabel', 'calendarHeading', 'packages', 'facilitiesLeadText',
+        'facilitiesHeading', 'facilitiesCtaLabel', 'facilities', 'terrainHeading',
+        'terrainDescription', 'terrainCtaLabel', 'terrainImageLeft',
+        'terrainImageTopCenter', 'terrainImageBottomCenter', 'terrainImageRight',
+        'labKicker', 'labHeading', 'labSubtext', 'reviewsHeading', 'reviewsSubtext',
+        'servicesPageTitle', 'servicesPageSubtext', 'services',
+        'equipmentPageTitle', 'equipmentPageSubtext',
+        'calculatorsPageTitle', 'calculatorsPageSubtext',
+        'projectsPageTitle', 'projectsPageSubtext', 'pageExtras',
+        'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id) && data.id == docId
+      && isValidSiteMeta(data)
+      && isValidSiteHeroAndPkg(data)
+      && isValidSiteSections(data)
+      && isValidSitePages(data)
+      && isValidId(data.ownerId)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data, docId) {
+      return data.keys().hasAll([
+        'id', 'refCode', 'fullName', 'phone', 'serviceType', 'area',
+        'preferredDate', 'timeSlot', 'notes', 'status', 'estimatedTotalPkr',
+        'itemsCount', 'itemsSummary', 'specSummary', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'refCode', 'fullName', 'phone', 'serviceType', 'area',
+        'preferredDate', 'timeSlot', 'notes', 'status', 'estimatedTotalPkr',
+        'itemsCount', 'itemsSummary', 'specSummary', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id) && data.id == docId
+      && data.refCode is string && data.refCode.size() >= 4 && data.refCode.size() <= 32
+      && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
+      && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 30
+      && data.serviceType is string && data.serviceType.size() >= 2 && data.serviceType.size() <= 80
+      && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
+      && data.preferredDate is string && data.preferredDate.size() >= 8 && data.preferredDate.size() <= 20
+      && data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 30
+      && data.notes is string && data.notes.size() <= 600
+      && data.status in ['pending', 'confirmed', 'completed', 'cancelled']
+      && data.estimatedTotalPkr is number && data.estimatedTotalPkr >= 0 && data.estimatedTotalPkr <= 500000000
+      && data.itemsCount is number && data.itemsCount >= 0 && data.itemsCount <= 500
+      && data.itemsSummary is string && data.itemsSummary.size() <= 1000
+      && data.specSummary is string && data.specSummary.size() <= 400
+      && isValidId(data.ownerId)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidQuote(data, docId) {
+      return data.keys().hasAll([
+        'id', 'title', 'recommendedKw', 'connectedWatts', 'panelCount',
+        'batteryKwh', 'seasonMode', 'estimatedBudgetPkr', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'title', 'recommendedKw', 'connectedWatts', 'panelCount',
+        'batteryKwh', 'seasonMode', 'estimatedBudgetPkr', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id) && data.id == docId
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+      && data.recommendedKw is number && data.recommendedKw >= 0 && data.recommendedKw <= 100000
+      && data.connectedWatts is number && data.connectedWatts >= 0 && data.connectedWatts <= 100000000
+      && data.panelCount is number && data.panelCount >= 0 && data.panelCount <= 100000
+      && data.batteryKwh is number && data.batteryKwh >= 0 && data.batteryKwh <= 100000
+      && data.seasonMode in ['summer', 'winter']
+      && data.estimatedBudgetPkr is number && data.estimatedBudgetPkr >= 0 && data.estimatedBudgetPkr <= 500000000
+      && isValidId(data.ownerId)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidMedia(data, docId) {
+      return data.keys().hasAll([
+        'id', 'name', 'dataUrl', 'mimeType', 'sizeBytes', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'name', 'dataUrl', 'mimeType', 'sizeBytes', 'ownerId', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id) && data.id == docId
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+      && data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 400000
+      && data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 40
+      && data.sizeBytes is number && data.sizeBytes > 0 && data.sizeBytes <= 400000
+      && isValidId(data.ownerId)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidBackup(data, docId) {
+      return data.keys().hasAll(['id', 'label', 'recordCount', 'exportedBy', 'ownerId', 'createdAt'])
+      && data.keys().hasOnly(['id', 'label', 'recordCount', 'exportedBy', 'ownerId', 'createdAt'])
+      && isValidId(data.id) && data.id == docId
+      && data.label is string && data.label.size() >= 2 && data.label.size() <= 120
+      && data.recordCount is number && data.recordCount >= 0 && data.recordCount <= 100000
+      && data.exportedBy is string && data.exportedBy.size() >= 3 && data.exportedBy.size() <= 120
+      && isValidId(data.ownerId)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidAdmin(data, docId) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+      && isValidId(data.uid) && data.uid == docId
+      && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
+      && data.role == 'admin'
+      && data.createdAt is timestamp;
+    }
+
+    // === Collection Rules ===
+
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Equipment Catalog (Public read, Admin write)
+    match /equipment/{equipmentId} {
+      allow get: if isValidId(equipmentId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(equipmentId)
+        && isValidEquipment(incoming(), equipmentId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(equipmentId)
+        && isValidEquipment(incoming(), equipmentId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'brand', 'specHighlight', 'warranty',
+          'pricePkr', 'unitLabel', 'description', 'image', 'inStock', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(equipmentId);
+    }
+
+    // Projects Portfolio (Public read, Admin write — supports galleryImages, status, completionDate, optional client review)
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'location', 'sector', 'status', 'capacityKw', 'storageKwh',
+          'annualMwh', 'savingsNote', 'fullDescription', 'year', 'completionDate',
+          'image', 'galleryImages', 'clientReviewAuthor', 'clientReviewQuote',
+          'clientReviewRating', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(projectId);
+    }
+
+    // Google Maps Client Reviews (Public read, Admin write)
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(reviewId)
+        && isValidGoogleReview(incoming(), reviewId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(reviewId)
+        && isValidGoogleReview(incoming(), reviewId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'location', 'rating', 'quote', 'dateLabel', 'reviewUrl', 'visible', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // 2-Second Quick Entry Survey Leads (Public create, Admin-only read/delete)
+    match /leads/{leadId} {
+      allow get: if isAdmin() && isValidId(leadId);
+      allow list: if isAdmin();
+      allow create: if isValidId(leadId)
+        && isValidQuickLead(incoming(), leadId)
+        && incoming().createdAt == request.time
+        && (
+          (isEmailVerified() && incoming().ownerId == request.auth.uid)
+          || incoming().ownerId == 'public-guest'
+        );
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(leadId);
+    }
+
+    // Website CMS Configuration (Public read, Admin write)
+    match /siteContent/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(docId)
+        && isValidSiteContent(incoming(), docId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(docId)
+        && isValidSiteContent(incoming(), docId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    // Customer Site Survey Bookings & Equipment Orders
+    match /bookings/{bookingId} {
+      allow get: if isValidId(bookingId) && isSignedIn() && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || (isEmailVerified() && resource.data.ownerId == request.auth.uid));
+      allow create: if isValidId(bookingId)
+        && isValidBooking(incoming(), bookingId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (isEmailVerified() && incoming().ownerId == request.auth.uid && (incoming().status == 'pending' || isAdmin()))
+          || (incoming().ownerId == 'public-guest' && incoming().status == 'pending')
+        );
+      allow update: if isEmailVerified()
+        && isValidId(bookingId)
+        && isValidBooking(incoming(), bookingId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'preferredDate', 'timeSlot', 'notes', 'updatedAt'
+          ])) ||
+          (isOwner(existing())
+            && existing().status == 'pending'
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // Saved Solar Calculator Quotes
+    match /quotes/{quoteId} {
+      allow get: if isValidId(quoteId) && isSignedIn() && (isOwner(existing()) || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || (isEmailVerified() && resource.data.ownerId == request.auth.uid));
+      allow create: if isEmailVerified()
+        && isValidId(quoteId)
+        && isValidQuote(incoming(), quoteId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isEmailVerified()
+        && isValidId(quoteId)
+        && isValidQuote(incoming(), quoteId)
+        && (isOwner(existing()) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'recommendedKw', 'connectedWatts', 'panelCount',
+          'batteryKwh', 'seasonMode', 'estimatedBudgetPkr', 'updatedAt'
+        ]);
+      allow delete: if isValidId(quoteId) && (isOwner(existing()) || isAdmin());
+    }
+
+    // Uploaded Media Assets
+    match /media/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(mediaId)
+        && isValidMedia(incoming(), mediaId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(mediaId)
+        && isValidMedia(incoming(), mediaId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'dataUrl', 'mimeType', 'sizeBytes', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(mediaId);
+    }
+
+    // JSON Backup Audit Logs
+    match /backups/{backupId} {
+      allow get: if isAdmin() && isValidId(backupId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(backupId)
+        && isValidBackup(incoming(), backupId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(backupId);
+    }
+
+    // Admin Allowlist
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isAdmin() || (isEmailVerified() && request.auth.uid == adminUid));
+      allow list: if isAdmin();
+      allow create: if isSuperAdmin()
+        && isValidId(adminUid)
+        && isValidAdmin(incoming(), adminUid)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidId(adminUid);
+    }
+  }
+}

@@ -1,29 +1,39 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
-import { ArrowUpRight, Menu, ShoppingBag, X } from 'lucide-react';
+import { ArrowUpRight, MapPin, Menu, ShoppingBag, X } from 'lucide-react';
 import { COMPANY_INFO } from '../data/companyData';
 import { useOrderCart } from '../context/OrderCartContext';
+import { useFirebase } from '../context/FirebaseContext';
+import { useBookingModal } from '../context/BookingModalContext';
 import { TransparentLogo } from './TransparentLogo';
 import { WhatsAppChatBot } from './WhatsAppChatBot';
+import { QuickSurveyModal } from './QuickSurveyModal';
 import { soundEngine } from '../utils/soundEngine';
-
-const NAV_LINKS = [
-  { to: '/', label: 'Home' },
-  { to: '/services', label: 'Services' },
-  { to: '/equipment', label: 'Equipment' },
-  { to: '/calculators', label: 'Calculators' },
-  { to: '/projects', label: 'Projects' },
-];
 
 export function SiteLayout({ children }: { children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { totalItems } = useOrderCart();
+  const { siteContent } = useFirebase();
+  const { openBookingModal } = useBookingModal();
   const location = useLocation();
   const isHome = location.pathname === '/';
 
+  const navLinks = useMemo(() => {
+    const ex = siteContent.pageExtras;
+    return [
+      { to: '/', label: ex?.navHomeLabel || 'Home' },
+      { to: '/services', label: ex?.navServicesLabel || 'Services' },
+      { to: '/equipment', label: ex?.navEquipmentLabel || 'Equipment' },
+      { to: '/calculators', label: ex?.navCalculatorsLabel || 'Calculators' },
+      { to: '/projects', label: ex?.navProjectsLabel || 'Projects' },
+    ];
+  }, [siteContent.pageExtras]);
+
+  const whatsappHref = `https://wa.me/${siteContent.whatsappDigits || COMPANY_INFO.whatsappDigits}`;
+
   return (
     <div className="min-h-screen flex flex-col bg-white text-slate-900">
-      {/* Top Navigation Bar: Overlaid cleanly on Home Hero or crisp dark architectural bar on sub-pages */}
+      {/* Top Navigation Bar */}
       <header
         className={
           isHome
@@ -32,7 +42,6 @@ export function SiteLayout({ children }: { children: ReactNode }) {
         }
       >
         <div className="max-w-[1340px] mx-auto h-[68px] flex items-center justify-between gap-6 px-3 sm:px-6">
-          {/* Zone 1: Clean single-element Transparent Brand Logo */}
           <Link
             to="/"
             onClick={() => {
@@ -40,14 +49,13 @@ export function SiteLayout({ children }: { children: ReactNode }) {
               setMobileMenuOpen(false);
             }}
             className="flex items-center shrink-0 whitespace-nowrap"
-            aria-label="Pak Macron Engineering Home"
+            aria-label={`${siteContent.companyName} Home`}
           >
             <TransparentLogo className="h-10 sm:h-11 w-auto" variant="onDark" />
           </Link>
 
-          {/* Zone 2: Centered 5 single-line nav links inside subtle frosted capsule */}
           <nav className="hidden md:flex items-center gap-1 rounded-full bg-white/12 backdrop-blur-md border border-white/20 p-1.5 text-xs font-medium text-white/90">
-            {NAV_LINKS.map((link) => (
+            {navLinks.map((link) => (
               <NavLink
                 key={link.to}
                 to={link.to}
@@ -66,18 +74,17 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             ))}
           </nav>
 
-          {/* Zone 3: 1 Primary CTA Action ("Booking ↗" style button) */}
           <div className="flex items-center gap-2.5 shrink-0">
-            <Link
-              to="/book"
+            <button
+              type="button"
               onClick={() => {
-                soundEngine.playKeyClick(5);
                 setMobileMenuOpen(false);
+                openBookingModal();
               }}
-              className="hidden sm:inline-flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 hover:bg-white/25 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-2 pl-4 pr-1.5 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 hover:bg-white/25 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>
-                Booking
+                {siteContent.bookingButtonLabel || 'Booking'}
                 {totalItems > 0 && (
                   <span className="ml-1.5 inline-flex items-center gap-0.5 font-mono text-[#F0AC00]">
                     <ShoppingBag className="w-3 h-3" />
@@ -88,7 +95,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
               <span className="w-7 h-7 rounded-full bg-[#F0AC00] text-[#061830] flex items-center justify-center">
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </span>
-            </Link>
+            </button>
 
             <button
               type="button"
@@ -107,7 +114,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
           <div className="md:hidden mt-2 rounded-2xl bg-[#061830] border border-white/15 p-4 space-y-1.5 shadow-2xl">
-            {NAV_LINKS.map((link) => {
+            {navLinks.map((link) => {
               const active = location.pathname === link.to;
               return (
                 <Link
@@ -125,16 +132,17 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
-            <Link
-              to="/book"
+            <button
+              type="button"
               onClick={() => {
-                soundEngine.playKeyClick(5);
                 setMobileMenuOpen(false);
+                openBookingModal();
               }}
-              className="block text-center px-4 py-2.5 rounded-xl bg-[#F0AC00] text-[#061830] text-sm font-bold mt-2"
+              className="w-full text-center px-4 py-2.5 rounded-xl bg-[#F0AC00] text-[#061830] text-sm font-bold mt-2"
             >
-              Book Survey {totalItems > 0 ? `(${totalItems} Items)` : ''}
-            </Link>
+              {siteContent.bookingButtonLabel || 'Book Survey'}{' '}
+              {totalItems > 0 ? `(${totalItems} Items)` : ''}
+            </button>
           </div>
         )}
       </header>
@@ -142,27 +150,34 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       {/* Main Content */}
       <main className="flex-1">{children}</main>
 
-      {/* Clean White Editorial Footer matching Reference Inspiration */}
+      {/* Clean White Editorial Footer (Strictly Public Links Only) */}
       <footer className="bg-white text-slate-600 border-t border-slate-200/80">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-14 grid grid-cols-1 md:grid-cols-12 gap-10">
-          {/* Left Company Intro */}
           <div className="md:col-span-5 space-y-4">
             <TransparentLogo className="h-11 w-auto" variant="onLight" />
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-sm">
-              {COMPANY_INFO.name} is Skardu’s trusted solar energy and engineering firm since{' '}
-              {COMPANY_INFO.foundedYear}, delivering residential, commercial, and industrial PV
-              systems across Gilgit-Baltistan.
+              {siteContent.footerDescription}
             </p>
-            <Link
-              to="/book"
-              onClick={() => soundEngine.playKeyClick(3)}
-              className="inline-block text-xs font-semibold text-[#0057A8] hover:text-[#F0AC00] transition-colors"
-            >
-              Go to Details
-            </Link>
+            <div className="flex flex-wrap items-center gap-4">
+              <button
+                type="button"
+                onClick={() => openBookingModal()}
+                className="text-xs font-semibold text-[#0057A8] hover:text-[#D99500] transition-colors cursor-pointer"
+              >
+                Schedule Site Survey →
+              </button>
+              <a
+                href={siteContent.googleMapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-[#0057A8] transition-colors"
+              >
+                <MapPin className="w-3.5 h-3.5 text-[#F0AC00]" />
+                Google Maps Reviews ({siteContent.googleMapsRating}★)
+              </a>
+            </div>
           </div>
 
-          {/* Right 3 Clean Link Columns */}
           <div className="md:col-span-2 space-y-3">
             <h4 className="text-xs font-bold text-slate-900">About</h4>
             <ul className="space-y-2 text-xs text-slate-500">
@@ -177,9 +192,14 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                 </Link>
               </li>
               <li>
-                <Link to="/book" className="hover:text-[#0057A8] transition-colors">
+                <a
+                  href={siteContent.googleMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#0057A8] transition-colors"
+                >
                   Direction (Skardu)
-                </Link>
+                </a>
               </li>
             </ul>
           </div>
@@ -215,33 +235,34 @@ export function SiteLayout({ children }: { children: ReactNode }) {
             <ul className="space-y-2 text-xs text-slate-500">
               <li>
                 <a
-                  href={COMPANY_INFO.whatsappHref}
+                  href={whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-[#0057A8] font-mono font-semibold text-slate-700"
                 >
-                  WhatsApp: {COMPANY_INFO.whatsappNumber}
+                  WhatsApp: {siteContent.whatsappNumber}
                 </a>
               </li>
-              <li>{COMPANY_INFO.address}</li>
-              <li>Hours: {COMPANY_INFO.hours}</li>
-              <li>Lead: {COMPANY_INFO.leadEngineer.name}</li>
+              <li>{siteContent.address}</li>
+              <li>Hours: {siteContent.hours}</li>
+              <li>Lead: {siteContent.leadEngineerName}</li>
             </ul>
           </div>
         </div>
 
         <div className="border-t border-slate-100">
           <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
-            <p>
-              Copyright © {COMPANY_INFO.name} {new Date().getFullYear()}
-            </p>
-            <p>Clean Mountain Solar Power for Gilgit-Baltistan.</p>
+            <p>{siteContent.footerCopyright}</p>
+            <p>{siteContent.footerSubtext}</p>
           </div>
         </div>
       </footer>
 
       {/* Floating WhatsApp Icon + Interactive Chat Bot */}
       <WhatsAppChatBot />
+
+      {/* 2-Second Delayed Quick Lead Survey Popup */}
+      <QuickSurveyModal />
     </div>
   );
 }

@@ -242,12 +242,19 @@ export interface ProjectCase {
   title: string;
   location: string;
   sector: 'Residential' | 'Commercial' | 'Industrial';
+  status?: 'Completed' | 'In Progress' | 'Pending';
   capacityKw: number;
   storageKwh: number;
   annualMwh: string;
   savingsNote: string;
+  fullDescription?: string;
   year: string;
+  completionDate?: string;
   image: string;
+  galleryImages?: string[];
+  clientReviewAuthor?: string;
+  clientReviewQuote?: string;
+  clientReviewRating?: number;
 }
 
 export const PROJECTS: ProjectCase[] = [
@@ -256,72 +263,148 @@ export const PROJECTS: ProjectCase[] = [
     title: 'Tufail Colony Smart Solar Residence',
     location: 'Tufail Colony, Skardu',
     sector: 'Residential',
+    status: 'Completed',
     capacityKw: 10,
     storageKwh: 15.3,
     annualMwh: '16.4 MWh / yr',
     savingsNote: '92% Grid Bill Reduction across 4 Seasons',
+    fullDescription:
+      'Turnkey 10 kW N-Type TOPCon bifacial installation mounted on a hot-dip galvanized elevated roof frame in Tufail Colony, paired with 15.3 kWh LiFePO4 lithium storage for seamless winter heating and whole-home backup.',
     year: '2025',
+    completionDate: 'November 2025',
     image: BRAND_ASSETS.images.skarduVilla,
+    galleryImages: [
+      BRAND_ASSETS.images.skarduVilla,
+      BRAND_ASSETS.images.panelDetail,
+      BRAND_ASSETS.images.equipmentShowroom,
+      BRAND_ASSETS.images.engineerInspection,
+      BRAND_ASSETS.images.commercialArray,
+    ],
+    clientReviewAuthor: 'Tariq Mehmood (Homeowner)',
+    clientReviewQuote:
+      'Clean galvanized mounting, neat DC/AC breaker box, and genuine 585W panels. Even in winter sun, our home stays comfortably powered.',
+    clientReviewRating: 5,
   },
   {
     id: 'mashabrum-lodge',
     title: 'Mashabrum Road Boutique Lodge',
     location: 'College Road, Skardu',
     sector: 'Commercial',
+    status: 'Completed',
     capacityKw: 35,
     storageKwh: 40.9,
     annualMwh: '58.2 MWh / yr',
     savingsNote: 'Eliminated 18,000L Annual Diesel Usage',
+    fullDescription:
+      'Three-phase commercial microgrid powering 28 guest suites, kitchen boilers, and reception lighting along College Road with automated generator failover and remote mobile telemetry.',
     year: '2024',
+    completionDate: 'June 2024',
     image: BRAND_ASSETS.images.commercialArray,
+    galleryImages: [
+      BRAND_ASSETS.images.commercialArray,
+      BRAND_ASSETS.images.equipmentShowroom,
+      BRAND_ASSETS.images.panelDetail,
+      BRAND_ASSETS.images.engineerInspection,
+    ],
+    clientReviewAuthor: 'Haji Akbar Khan (Proprietor)',
+    clientReviewQuote:
+      'Pak Macron installed our 35 kW lodge solar system cleanly before tourist season. Our diesel generator runtime dropped almost to zero.',
+    clientReviewRating: 5,
   },
   {
     id: 'kachura-cold-storage',
     title: 'Kachura Valley Fruit Cold Storage',
     location: 'Lower Kachura, Skardu',
     sector: 'Industrial',
+    status: 'Completed',
     capacityKw: 65,
     storageKwh: 60.0,
     annualMwh: '109.5 MWh / yr',
     savingsNote: '24/7 Chiller Uptime · 2.9 Yr Payback',
+    fullDescription:
+      'Heavy-duty industrial ground & warehouse array built for apricot and apple cold-chain storage with high-surge VFD motor startup support and copper earthing grid.',
     year: '2025',
+    completionDate: 'September 2025',
     image: BRAND_ASSETS.images.industrialMicrogrid,
+    galleryImages: [
+      BRAND_ASSETS.images.industrialMicrogrid,
+      BRAND_ASSETS.images.commercialArray,
+      BRAND_ASSETS.images.panelDetail,
+    ],
+    clientReviewAuthor: 'Ghulam Abbas (Cold Chain Director)',
+    clientReviewQuote:
+      'Running fruit cold storage on solar seemed complex until Pak Macron executed the 65 kW microgrid on schedule with full testing.',
+    clientReviewRating: 5,
   },
   {
     id: 'shigar-clinic',
     title: 'Shigar Valley Diagnostic Center',
     location: 'Shigar, Baltistan',
     sector: 'Commercial',
+    status: 'Completed',
     capacityKw: 20,
     storageKwh: 30.7,
     annualMwh: '33.1 MWh / yr',
     savingsNote: 'Zero-Millisecond Lab Equipment Backup',
+    fullDescription:
+      'Hospital-grade hybrid backup array keeping laboratory analyzers, ultrasound imaging, and vaccine refrigeration online continuously during Shigar grid outages.',
     year: '2024',
+    completionDate: 'August 2024',
     image: BRAND_ASSETS.images.equipmentShowroom,
+    galleryImages: [
+      BRAND_ASSETS.images.equipmentShowroom,
+      BRAND_ASSETS.images.engineerInspection,
+      BRAND_ASSETS.images.skarduVilla,
+    ],
+    clientReviewAuthor: 'Dr. Fatima Batool',
+    clientReviewQuote:
+      'Our diagnostic clinic needed zero-millisecond power backup for lab machines. Engineer Ikhlaq Hussain sized the LiFePO4 bank accurately.',
+    clientReviewRating: 5,
   },
   {
     id: 'hussainabad-irrigation',
     title: 'Hussainabad High-Lift Solar Pump',
     location: 'Hussainabad, Skardu',
     sector: 'Industrial',
+    status: 'Completed',
     capacityKw: 18,
     storageKwh: 0,
     annualMwh: '29.8 MWh / yr',
     savingsNote: '180,000 Liters Daily Terrace Irrigation',
+    fullDescription:
+      'Direct-drive VFD agricultural pumping station engineered for steep hillside water lift with automated dry-run protection and wind-braced ground foundations.',
     year: '2023',
+    completionDate: 'May 2023',
     image: BRAND_ASSETS.images.panelDetail,
+    galleryImages: [BRAND_ASSETS.images.panelDetail, BRAND_ASSETS.images.industrialMicrogrid],
+    clientReviewAuthor: '',
+    clientReviewQuote: '',
+    clientReviewRating: 0,
   },
   {
     id: 'satellite-town-home',
     title: 'Satellite Town Hybrid Estate',
     location: 'Satellite Town, Skardu',
     sector: 'Residential',
+    status: 'In Progress',
     capacityKw: 8,
     storageKwh: 10.2,
     annualMwh: '13.2 MWh / yr',
     savingsNote: 'Silent Winter Heating & Backup Autonomy',
+    fullDescription:
+      'Dual-MPPT 8 kW IP65 residential hybrid system with L2 galvanized snow-load racking and dual 5.12 kWh lithium battery rack currently in final commissioning.',
     year: '2026',
+    completionDate: 'December 2026',
     image: BRAND_ASSETS.images.engineerInspection,
+    galleryImages: [
+      BRAND_ASSETS.images.engineerInspection,
+      BRAND_ASSETS.images.skarduVilla,
+      BRAND_ASSETS.images.equipmentShowroom,
+    ],
+    clientReviewAuthor: 'Zainab Bano',
+    clientReviewQuote:
+      'Fast local maintenance support and honest pricing. Having a responsive Skardu engineering team on College Road makes all the difference.',
+    clientReviewRating: 5,
   },
 ];
 

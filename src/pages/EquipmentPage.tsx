@@ -1,26 +1,32 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { MessageCircle, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
-import { COMPANY_INFO, EQUIPMENT_CATALOG, type EquipmentProduct } from '../data/companyData';
+import { type EquipmentProduct } from '../data/companyData';
 import { useOrderCart } from '../context/OrderCartContext';
+import { useFirebase } from '../context/FirebaseContext';
+import { useBookingModal } from '../context/BookingModalContext';
+import { SmartImage } from '../components/SmartImage';
 import { soundEngine } from '../utils/soundEngine';
 
 const CATEGORIES = ['All', 'Solar Panels', 'Inverters', 'Batteries', 'Mounting & Protection'] as const;
 
 export function EquipmentPage() {
   const [category, setCategory] = useState<string>('All');
+  const { equipment, siteContent } = useFirebase();
+  const { openBookingModal } = useBookingModal();
   const { items, addItem, updateQty, removeItem, totalPkr, totalItems } = useOrderCart();
 
   const filtered =
     category === 'All'
-      ? EQUIPMENT_CATALOG
-      : EQUIPMENT_CATALOG.filter((p) => p.category === category);
+      ? equipment
+      : equipment.filter((p) => p.category === category);
 
   const getCartQty = (productId: string) =>
     items.find((i) => i.product.id === productId)?.quantity || 0;
 
+  const whatsappHref = `https://wa.me/${siteContent.whatsappDigits || '923422900942'}`;
+
   const whatsappOrderText = encodeURIComponent(
-    `Assalam-o-Alaikum Pak Macron Engineering Skardu!\nI would like to order the following solar equipment:\n` +
+    `Assalam-o-Alaikum ${siteContent.companyName}!\nI would like to order the following solar equipment:\n` +
       items
         .map(
           (i) =>
@@ -37,18 +43,17 @@ export function EquipmentPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold text-[#F0AC00] tracking-wide mb-2">
-              Skardu Wholesale & Retail Stock
+              {siteContent.pageExtras.equipmentPageKicker}
             </p>
             <h1 className="text-3xl sm:text-4xl font-display font-bold tracking-tight">
-              Solar Equipment & Component Catalog
+              {siteContent.equipmentPageTitle}
             </h1>
             <p className="mt-2 text-sm text-slate-300 max-w-2xl">
-              Select inverters, N-Type TOPCon modules, LiFePO4 batteries, or protection kits to build
-              your order quote or dispatch directly via WhatsApp.
+              {siteContent.equipmentPageSubtext}
             </p>
           </div>
           <p className="text-xs text-slate-300 font-mono">
-            Showroom: College Road, Tufail Colony, Skardu
+            Showroom: {siteContent.address}
           </p>
         </div>
       </section>
@@ -56,7 +61,6 @@ export function EquipmentPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Product Catalog Column */}
         <div className="lg:col-span-8 space-y-6">
-          {/* Interactive Filter Tabs */}
           <div className="flex flex-wrap items-center gap-1.5 bg-slate-200/70 p-1.5 rounded-xl w-fit">
             {CATEGORIES.map((cat, idx) => (
               <button
@@ -77,7 +81,6 @@ export function EquipmentPage() {
             ))}
           </div>
 
-          {/* Product Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             {filtered.map((product: EquipmentProduct) => {
               const qty = getCartQty(product.id);
@@ -88,10 +91,9 @@ export function EquipmentPage() {
                 >
                   <div>
                     <div className="aspect-[4/3] bg-slate-200 overflow-hidden">
-                      <img
+                      <SmartImage
                         src={product.image}
                         alt={product.name}
-                        referrerPolicy="no-referrer"
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -221,15 +223,18 @@ export function EquipmentPage() {
               </div>
 
               <div className="space-y-2 pt-1">
-                <Link
-                  to="/book"
-                  onClick={() => soundEngine.playSuccessChime()}
-                  className="block w-full text-center px-4 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-semibold transition-colors"
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playSuccessChime();
+                    openBookingModal({ serviceType: 'Equipment Purchase Order' });
+                  }}
+                  className="block w-full text-center px-4 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Proceed to Order & Pickup Booking
-                </Link>
+                </button>
                 <a
-                  href={`${COMPANY_INFO.whatsappHref}?text=${whatsappOrderText}`}
+                  href={`${whatsappHref}?text=${whatsappOrderText}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => soundEngine.playKeyClick(8)}

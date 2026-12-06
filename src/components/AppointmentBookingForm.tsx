@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
-import { Calendar, CheckCircle2, Clock, MapPin, MessageCircle, Trash2 } from 'lucide-react';
-import { COMPANY_INFO, SKARDU_AREAS } from '../data/companyData';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Calendar, CheckCircle2, Clock, Cloud, MapPin, MessageCircle, Trash2 } from 'lucide-react';
+import { SKARDU_AREAS } from '../data/companyData';
 import { useOrderCart } from '../context/OrderCartContext';
+import { useFirebase } from '../context/FirebaseContext';
 import { soundEngine } from '../utils/soundEngine';
 
 const SERVICE_TYPES = [
@@ -20,17 +21,31 @@ const TIME_SLOTS = [
   '04:00 PM',
 ];
 
-export function AppointmentBookingForm() {
+interface AppointmentBookingFormProps {
+  preselectedDate?: string;
+  preselectedService?: string;
+  inModal?: boolean;
+}
+
+export function AppointmentBookingForm({
+  preselectedDate,
+  preselectedService,
+  inModal = false,
+}: AppointmentBookingFormProps) {
   const { items, totalPkr, removeItem, clearCart, calculatedSpec, setCalculatedSpec } =
     useOrderCart();
+  const { user, siteContent, saveBooking } = useFirebase();
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [serviceType, setServiceType] = useState<string>(
-    items.length > 0 ? 'Equipment Purchase Order' : SERVICE_TYPES[0]
+    preselectedService || (items.length > 0 ? 'Equipment Purchase Order' : SERVICE_TYPES[0])
   );
   const [area, setArea] = useState(SKARDU_AREAS[0]);
   const [preferredDate, setPreferredDate] = useState(() => {
+    if (preselectedDate && /^\d{4}-\d{2}-\d{2}$/.test(preselectedDate)) {
+      return preselectedDate;
+    }
     try {
       const params = new URLSearchParams(window.location.search);
       const qDate = params.get('date');
@@ -48,8 +63,39 @@ export function AppointmentBookingForm() {
   const [notes, setNotes] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmedRef, setConfirmedRef] = useState<string | null>(null);
+  const [savedToCloud, setSavedToCloud] = useState(false);
+  const [savingCloud, setSavingCloud] = useState(false);
 
-  const handleSubmit = (e: FormEvent) => {
+  useEffect(() => {
+    if (preselectedDate && /^\d{4}-\d{2}-\d{2}$/.test(preselectedDate)) {
+      setPreferredDate(preselectedDate);
+    }
+  }, [preselectedDate]);
+
+  useEffect(() => {
+    if (preselectedService) {
+      setServiceType(preselectedService);
+    }
+  }, [preselectedService]);
+
+  const buildWhatsAppBookingUrl = (refId?: string) => {
+    const cartSummary =
+      items.length > 0
+        ? `\nEquipment Order (${totalPkr.toLocaleString()} PKR):\n` +
+          items.map((i) => `• ${i.product.name} x${i.quantity}`).join('\n')
+        : '';
+
+    const calcSummary = calculatedSpec
+      ? `\nCalculator Spec: ${calculatedSpec.recommendedKw} kW (${calculatedSpec.panelCount} panels, ${calculatedSpec.batteryKwh} kWh battery)`
+      : '';
+
+    const text = encodeURIComponent(
+      `${refId ? `Booking Ref: ${refId}\n` : 'Pak Macron Solar Booking Inquiry\n'}Name: ${fullName.trim() || 'Not entered'}\nPhone: ${phone.trim() || 'Not entered'}\nService: ${serviceType}\nLocation: ${area}, Skardu\nDate & Time: ${preferredDate} at ${timeSlot}${calcSummary}${cartSummary}\nNotes: ${notes.trim() || 'None'}`
+    );
+    return `https://wa.me/${siteContent.whatsappDigits}?text=${text}`;
+  };
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
@@ -66,46 +112,69 @@ export function AppointmentBookingForm() {
       return;
     }
 
-    soundEngine.playSuccessChime();
     const refId = `PM-SKD-${Math.floor(1000 + Math.random() * 9000)}`;
-    setConfirmedRef(refId);
-  };
+    setSavingCloud(true);
 
-  const buildWhatsAppBookingUrl = (refId: string) => {
-    const cartSummary =
-      items.length > 0
-        ? `\nEquipment Order (${totalPkr.toLocaleString()} PKR):\n` +
-          items.map((i) => `• ${i.product.name} x${i.quantity}`).join('\n')
+    try {
+      const itemsSummary = items
+        .map((i) => `${i.product.name} x${i.quantity}`)
+        .join(', ');
+      const specSummary = calculatedSpec
+        ? `${calculatedSpec.recommendedKw} kW (${calculatedSpec.panelCount} panels, ${calculatedSpec.batteryKwh} kWh)`
         : '';
 
-    const calcSummary = calculatedSpec
-      ? `\nCalculator Spec: ${calculatedSpec.recommendedKw} kW (${calculatedSpec.panelCount} panels, ${calculatedSpec.batteryKwh} kWh battery)`
-      : '';
+      await saveBooking({
+        refCode: refId,
+        fullName: fullName.trim(),
+        phone: phone.trim(),
+        serviceType,
+        area,
+        preferredDate,
+        timeSlot,
+        notes,
+        estimatedTotalPkr: totalPkr,
+        itemsCount: items.reduce((s, i) => s + i.quantity, 0),
+        itemsSummary,
+        specSummary,
+      });
 
-    const text = encodeURIComponent(
-      `Booking Ref: ${refId}\nName: ${fullName}\nPhone: ${phone}\nService: ${serviceType}\nLocation: ${area}, Skardu\nDate & Time: ${preferredDate} at ${timeSlot}${calcSummary}${cartSummary}\nNotes: ${notes || 'None'}`
-    );
-    return `${COMPANY_INFO.whatsappHref}?text=${text}`;
+      soundEngine.playSuccessChime();
+      setConfirmedRef(refId);
+      setSavedToCloud(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingCloud(false);
+    }
   };
 
   if (confirmedRef) {
     return (
-      <div className="rounded-2xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm">
+      <div className="rounded-2xl bg-white/95 border border-slate-200 p-6 sm:p-8 shadow-sm">
         <div className="flex items-start gap-4">
           <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-6 h-6" />
           </div>
           <div className="flex-1">
-            <p className="text-xs font-semibold text-emerald-700">
-              Appointment Request Registered
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold text-emerald-700">
+                Booking Sent Directly to Admin Panel
+              </p>
+              {savedToCloud && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0057A8]">
+                  <Cloud className="w-3.5 h-3.5" />
+                  Saved in Firebase Cloud
+                </span>
+              )}
+            </div>
             <h3 className="text-2xl font-display font-bold text-slate-900 mt-1">
               Reference {confirmedRef}
             </h3>
             <p className="text-sm text-slate-600 mt-2 leading-relaxed">
               Thank you, <span className="font-semibold text-slate-900">{fullName}</span>. Our
-              engineering desk led by <span className="font-semibold">Ikhlaq Hussain</span> reviews
-              Skardu site surveys daily between {COMPANY_INFO.hours}.
+              engineering desk led by{' '}
+              <span className="font-semibold">{siteContent.leadEngineerName}</span> reviews Skardu
+              site surveys daily between {siteContent.hours}.
             </p>
 
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm">
@@ -135,16 +204,17 @@ export function AppointmentBookingForm() {
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => soundEngine.playKeyClick(6)}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#F0AC00] hover:bg-[#D99500] text-[#061830] text-sm font-bold transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#25D366] hover:bg-[#1ebe5b] text-white text-sm font-bold transition-colors whitespace-nowrap"
               >
                 <MessageCircle className="w-4 h-4" />
-                Dispatch Immediately via WhatsApp
+                Send Booking on WhatsApp
               </a>
               <button
                 type="button"
                 onClick={() => {
                   soundEngine.playToggleClick(false);
                   setConfirmedRef(null);
+                  setSavedToCloud(false);
                   clearCart();
                 }}
                 className="px-4 py-3 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
@@ -160,26 +230,28 @@ export function AppointmentBookingForm() {
 
   return (
     <form
-      onSubmit={handleSubmit}
-      className="rounded-2xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm space-y-6"
+      onSubmit={(e) => void handleSubmit(e)}
+      className={`rounded-2xl ${
+        inModal ? 'bg-transparent p-3 sm:p-5' : 'bg-white border border-slate-200 p-6 sm:p-8 shadow-sm'
+      } space-y-5`}
     >
-      <div className="border-b border-slate-200 pb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="border-b border-slate-200/90 pb-4 pr-10 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-xl font-display font-bold text-slate-900">
             Schedule Site Survey or Equipment Order
           </h3>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Direct engineering booking · College Road, Tufail Colony, Skardu
+          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+            Direct engineering booking · {siteContent.address}
           </p>
         </div>
         <span className="text-xs font-mono text-[#0057A8] font-semibold">
-          Hours: 9 AM – 5 PM
+          {user ? `Cloud Sync: ${user.email}` : `Hours: ${siteContent.hours}`}
         </span>
       </div>
 
       {/* Attached Calculator Specs or Order Cart if present */}
       {(calculatedSpec || items.length > 0) && (
-        <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+        <div className="rounded-xl bg-slate-50/90 border border-slate-200 p-4 space-y-3">
           {calculatedSpec && (
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -276,7 +348,7 @@ export function AppointmentBookingForm() {
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             placeholder="e.g. Muhammad Ali"
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-[#0057A8]"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-[#0057A8]"
             required
           />
         </div>
@@ -290,7 +362,7 @@ export function AppointmentBookingForm() {
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="e.g. 0342 2900942"
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-[#0057A8]"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-[#0057A8]"
             required
           />
         </div>
@@ -312,7 +384,7 @@ export function AppointmentBookingForm() {
               soundEngine.playKeyClick(2);
               setArea(e.target.value);
             }}
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 bg-white focus:outline-none focus:border-[#0057A8]"
+            className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 bg-white focus:outline-none focus:border-[#0057A8]"
           >
             {SKARDU_AREAS.map((loc) => (
               <option key={loc} value={loc}>
@@ -337,7 +409,7 @@ export function AppointmentBookingForm() {
               soundEngine.playKeyClick(4);
               setPreferredDate(e.target.value);
             }}
-            className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-[#0057A8]"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-mono text-slate-900 focus:outline-none focus:border-[#0057A8]"
           />
         </div>
       </div>
@@ -346,7 +418,7 @@ export function AppointmentBookingForm() {
         <label className="block text-xs font-semibold text-slate-700 mb-2">
           <span className="inline-flex items-center gap-1">
             <Clock className="w-3.5 h-3.5 text-[#0057A8]" />
-            Preferred Office / Engineer Visit Slot (9 AM – 5 PM)
+            Preferred Office / Engineer Visit Slot ({siteContent.hours})
           </span>
         </label>
         <div className="flex flex-wrap gap-2">
@@ -376,11 +448,11 @@ export function AppointmentBookingForm() {
         </label>
         <textarea
           id="booking-notes"
-          rows={3}
+          rows={2}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Tell us about your roof type (tin / RCC slab), monthly electricity bill, or equipment quantities..."
-          className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-[#0057A8]"
+          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-[#0057A8]"
         />
       </div>
 
@@ -390,16 +462,25 @@ export function AppointmentBookingForm() {
         </p>
       )}
 
-      <div className="flex flex-col sm:flex-row items-center gap-3 pt-1">
+      <div className="flex flex-wrap items-center gap-3 pt-1">
         <button
           type="submit"
-          className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-sm font-semibold transition-colors whitespace-nowrap"
+          disabled={savingCloud}
+          className="px-6 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-sm font-semibold transition-colors whitespace-nowrap"
         >
-          Confirm Appointment Booking
+          {savingCloud ? 'Saving Booking...' : 'Submit Booking to Admin'}
         </button>
-        <span className="text-xs text-slate-500">
-          Or call / WhatsApp directly at {COMPANY_INFO.whatsappNumber}
-        </span>
+
+        <a
+          href={buildWhatsAppBookingUrl()}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => soundEngine.playKeyClick(8)}
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#25D366] hover:bg-[#1ebe5b] text-white text-sm font-bold transition-colors whitespace-nowrap"
+        >
+          <MessageCircle className="w-4 h-4" />
+          Share Form on WhatsApp
+        </a>
       </div>
     </form>
   );

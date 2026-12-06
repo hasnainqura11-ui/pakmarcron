@@ -6,7 +6,7 @@ import { useOrderCart } from '../context/OrderCartContext';
 import { useFirebase } from '../context/FirebaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { TransparentLogo } from './TransparentLogo';
-import { WhatsAppChatBot } from './WhatsAppChatBot';
+import { AgentChatWidget } from './AgentChatWidget';
 import { QuickSurveyModal } from './QuickSurveyModal';
 import { soundEngine } from '../utils/soundEngine';
 
@@ -198,7 +198,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                   rel="noopener noreferrer"
                   className="hover:text-[#0057A8] transition-colors"
                 >
-                  Direction (Skardu)
+                  Google Maps Location
                 </a>
               </li>
             </ul>
@@ -243,9 +243,15 @@ export function SiteLayout({ children }: { children: ReactNode }) {
                   WhatsApp: {siteContent.whatsappNumber}
                 </a>
               </li>
-              <li>{siteContent.address}</li>
+              <li>
+                <span className="font-semibold text-slate-700">Islamabad:</span>{' '}
+                {siteContent.pageExtras.islamabadAddress || COMPANY_INFO.islamabadAddress}
+              </li>
+              <li>
+                <span className="font-semibold text-slate-700">Skardu:</span>{' '}
+                {siteContent.pageExtras.skarduAddress || COMPANY_INFO.skarduAddress}
+              </li>
               <li>Hours: {siteContent.hours}</li>
-              <li>Lead: {siteContent.leadEngineerName}</li>
             </ul>
           </div>
         </div>
@@ -258,10 +264,10 @@ export function SiteLayout({ children }: { children: ReactNode }) {
         </div>
       </footer>
 
-      {/* Floating WhatsApp Icon + Interactive Chat Bot */}
-      <WhatsAppChatBot />
+      {/* Floating AI Support Agent Notification ("Talk to our Agent") */}
+      <AgentChatWidget />
 
-      {/* 2-Second Delayed Quick Lead Survey Popup */}
+      {/* Right-Side Contact Popup */}
       <QuickSurveyModal />
     </div>
   );

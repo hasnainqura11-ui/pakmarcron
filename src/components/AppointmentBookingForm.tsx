@@ -90,7 +90,7 @@ export function AppointmentBookingForm({
       : '';
 
     const text = encodeURIComponent(
-      `${refId ? `Booking Ref: ${refId}\n` : 'Pak Macron Solar Booking Inquiry\n'}Name: ${fullName.trim() || 'Not entered'}\nPhone: ${phone.trim() || 'Not entered'}\nService: ${serviceType}\nLocation: ${area}, Skardu\nDate & Time: ${preferredDate} at ${timeSlot}${calcSummary}${cartSummary}\nNotes: ${notes.trim() || 'None'}`
+      `${refId ? `Booking Ref: ${refId}\n` : 'Pak Macron Solar & Engineering Inquiry\n'}Name: ${fullName.trim() || 'Not entered'}\nPhone: ${phone.trim() || 'Not entered'}\nService: ${serviceType}\nLocation: ${area}\nDate & Time: ${preferredDate} at ${timeSlot}${calcSummary}${cartSummary}\nNotes: ${notes.trim() || 'None'}`
     );
     return `https://wa.me/${siteContent.whatsappDigits}?text=${text}`;
   };
@@ -171,10 +171,9 @@ export function AppointmentBookingForm({
               Reference {confirmedRef}
             </h3>
             <p className="text-sm text-slate-600 mt-2 leading-relaxed">
-              Thank you, <span className="font-semibold text-slate-900">{fullName}</span>. Our
-              engineering desk led by{' '}
-              <span className="font-semibold">{siteContent.leadEngineerName}</span> reviews Skardu
-              site surveys daily between {siteContent.hours}.
+              Thank you, <span className="font-semibold text-slate-900">{fullName}</span>. Our{' '}
+              <span className="font-semibold">{siteContent.leadEngineerName}</span> reviews site
+              surveys and project inquiries daily between {siteContent.hours}.
             </p>
 
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm">
@@ -183,7 +182,7 @@ export function AppointmentBookingForm({
                 <span className="font-semibold text-slate-900">{serviceType}</span>
               </div>
               <div>
-                <span className="text-xs text-slate-500 block">Skardu Area</span>
+                <span className="text-xs text-slate-500 block">Project Region</span>
                 <span className="font-semibold text-slate-900">{area}</span>
               </div>
               <div>
@@ -374,7 +373,7 @@ export function AppointmentBookingForm({
           <label htmlFor="booking-area" className="block text-xs font-semibold text-slate-700 mb-1.5">
             <span className="inline-flex items-center gap-1">
               <MapPin className="w-3.5 h-3.5 text-[#0057A8]" />
-              Skardu / Baltistan Locality
+              City / Project Region
             </span>
           </label>
           <select

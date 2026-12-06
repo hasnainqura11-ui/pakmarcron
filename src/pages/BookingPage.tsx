@@ -46,7 +46,13 @@ export function BookingPage() {
               <div className="space-y-3 text-xs text-slate-600">
                 <p className="flex items-start gap-2.5">
                   <MapPin className="w-4 h-4 text-[#0057A8] shrink-0 mt-0.5" />
-                  <span>{siteContent.address}</span>
+                  <span>
+                    <strong className="text-slate-800">Islamabad:</strong>{' '}
+                    {extras.islamabadAddress || COMPANY_INFO.islamabadAddress}
+                    <br />
+                    <strong className="text-slate-800">Skardu:</strong>{' '}
+                    {extras.skarduAddress || COMPANY_INFO.skarduAddress}
+                  </span>
                 </p>
                 <p className="flex items-start gap-2.5">
                   <Clock className="w-4 h-4 text-[#0057A8] shrink-0 mt-0.5" />
@@ -55,13 +61,12 @@ export function BookingPage() {
                 <p className="flex items-start gap-2.5">
                   <UserCheck className="w-4 h-4 text-[#0057A8] shrink-0 mt-0.5" />
                   <span>
-                    {siteContent.leadEngineerName} ({siteContent.leadEngineerRole},{' '}
-                    {siteContent.leadEngineerExperience})
+                    {siteContent.leadEngineerName} ({siteContent.leadEngineerExperience})
                   </span>
                 </p>
                 <p className="flex items-start gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-[#0057A8] shrink-0 mt-0.5" />
-                  <span>Serving Skardu & Gilgit-Baltistan since {COMPANY_INFO.foundedYear}</span>
+                  <span>{extras.totalPortfolioLabel || '3.5+ Megawatts Completed Nationwide'}</span>
                 </p>
               </div>
 

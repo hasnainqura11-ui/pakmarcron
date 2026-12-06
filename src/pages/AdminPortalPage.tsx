@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -21,6 +21,7 @@ import {
   Mail,
   Menu,
   MessageCircle,
+  MessageSquareText,
   Moon,
   Package,
   Pencil,
@@ -40,6 +41,7 @@ import {
   type ProjectCase,
 } from '../data/companyData';
 import {
+  DEFAULT_AGENT_TRAINING_PROMPT,
   DEFAULT_SITE_CONTENT,
   type GoogleReviewRecord,
   type SiteContentConfig,
@@ -58,12 +60,12 @@ type AdminTab =
   | 'reviews'
   | 'backup';
 
-type CmsSubSection = 'home' | 'services' | 'subpages' | 'headerFooter';
+type CmsSubSection = 'home' | 'services' | 'subpages' | 'headerFooter' | 'agent';
 
 type TimeFilter = 'all' | '7d' | '30d';
 
 const PRESET_IMAGES = [
-  { label: 'Skardu Solar Villa', url: BRAND_ASSETS.images.skarduVilla },
+  { label: 'Residential Hybrid Array', url: BRAND_ASSETS.images.skarduVilla },
   { label: 'Commercial Rooftop', url: BRAND_ASSETS.images.commercialArray },
   { label: 'Inverter & LiFePO4', url: BRAND_ASSETS.images.equipmentShowroom },
   { label: 'TOPCon Panel Macro', url: BRAND_ASSETS.images.panelDetail },
@@ -196,13 +198,30 @@ export function AdminPortalPage() {
   const [cmsDraft, setCmsDraft] = useState<SiteContentConfig>(() => siteContent);
   const [cmsDirty, setCmsDirty] = useState(false);
 
+  useEffect(() => {
+    if (!cmsDirty) {
+      setCmsDraft(siteContent);
+    }
+  }, [siteContent, cmsDirty]);
+
   const activeCms = cmsDirty ? cmsDraft : siteContent;
 
-  const patchCms = (updater: (prev: SiteContentConfig) => SiteContentConfig) => {
-    setCmsDirty(true);
-    setAutoSaveState('saving');
-    setCmsDraft((prev) => updater(cmsDirty ? prev : siteContent));
-  };
+  const patchCms = useCallback(
+    (updater: (prev: SiteContentConfig) => SiteContentConfig) => {
+      setCmsDirty(true);
+      setAutoSaveState('saving');
+      setCmsDraft((prev) =>
+        updater({
+          ...prev,
+          pageExtras: {
+            ...prev.pageExtras,
+            profileSyncedPdf: true,
+          },
+        })
+      );
+    },
+    []
+  );
 
   useEffect(() => {
     if (!cmsDirty) return;
@@ -216,7 +235,7 @@ export function AdminPortalPage() {
         setAutoSaveState('idle');
         setErrorBanner(err instanceof Error ? err.message : String(err));
       }
-    }, 900);
+    }, 850);
     return () => window.clearTimeout(timer);
   }, [cmsDirty, cmsDraft, updateSiteContent]);
 
@@ -236,33 +255,33 @@ export function AdminPortalPage() {
   const [eqDesc, setEqDesc] = useState('');
   const [eqImage, setEqImage] = useState<string>(BRAND_ASSETS.images.equipmentShowroom);
 
-  // Project Add/Edit Form state (with Status, Date, Detailed Description, 15+ Gallery Photos & Optional Client Review)
+  // Project Add/Edit Form state
   const [editingProjId, setEditingProjId] = useState<string | null>(null);
   const [prTitle, setPrTitle] = useState('');
-  const [prLocation, setPrLocation] = useState('Skardu, Baltistan');
-  const [prSector, setPrSector] = useState<ProjectCase['sector']>('Residential');
+  const [prLocation, setPrLocation] = useState('Islamabad / Skardu, Pakistan');
+  const [prSector, setPrSector] = useState<ProjectCase['sector']>('Commercial');
   const [prStatus, setPrStatus] = useState<NonNullable<ProjectCase['status']>>('Completed');
-  const [prCompletionDate, setPrCompletionDate] = useState('December 2026');
-  const [prKw, setPrKw] = useState('10');
-  const [prKwh, setPrKwh] = useState('10.2');
-  const [prMwh, setPrMwh] = useState('16.5 MWh / yr');
+  const [prCompletionDate, setPrCompletionDate] = useState('Completed');
+  const [prKw, setPrKw] = useState('25');
+  const [prKwh, setPrKwh] = useState('20');
+  const [prMwh, setPrMwh] = useState('40 MWh / yr');
   const [prSavings, setPrSavings] = useState('');
   const [prFullDesc, setPrFullDesc] = useState('');
-  const [prYear, setPrYear] = useState('2026');
-  const [prImage, setPrImage] = useState<string>(BRAND_ASSETS.images.skarduVilla);
+  const [prYear, setPrYear] = useState('2025');
+  const [prImage, setPrImage] = useState<string>(BRAND_ASSETS.images.commercialArray);
   const [prGallery, setPrGallery] = useState<string[]>([]);
   const [prReviewAuthor, setPrReviewAuthor] = useState('');
   const [prReviewQuote, setPrReviewQuote] = useState('');
   const [prReviewRating, setPrReviewRating] = useState('5');
   const [bulkUploadProgress, setBulkUploadProgress] = useState<string>('');
 
-  // Google Review Add/Edit Form state
+  // Client Highlight / Review Form state
   const [editingReviewId, setEditingReviewId] = useState<string | null>(null);
   const [rvName, setRvName] = useState('');
-  const [rvLocation, setRvLocation] = useState('Skardu, Gilgit-Baltistan');
+  const [rvLocation, setRvLocation] = useState('Islamabad / Skardu, Pakistan');
   const [rvRating, setRvRating] = useState('5');
   const [rvQuote, setRvQuote] = useState('');
-  const [rvDateLabel, setRvDateLabel] = useState('Verified Google Maps Review');
+  const [rvDateLabel, setRvDateLabel] = useState('Key Institutional Client');
   const [rvUrl, setRvUrl] = useState(DEFAULT_SITE_CONTENT.googleMapsUrl);
 
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
@@ -414,17 +433,17 @@ export function AdminPortalPage() {
   const resetProjectForm = () => {
     setEditingProjId(null);
     setPrTitle('');
-    setPrLocation('Skardu, Baltistan');
-    setPrSector('Residential');
+    setPrLocation('Islamabad / Skardu, Pakistan');
+    setPrSector('Commercial');
     setPrStatus('Completed');
-    setPrCompletionDate('December 2026');
-    setPrKw('10');
-    setPrKwh('10.2');
-    setPrMwh('16.5 MWh / yr');
+    setPrCompletionDate('Completed');
+    setPrKw('25');
+    setPrKwh('20');
+    setPrMwh('40 MWh / yr');
     setPrSavings('');
     setPrFullDesc('');
-    setPrYear('2026');
-    setPrImage(BRAND_ASSETS.images.skarduVilla);
+    setPrYear('2025');
+    setPrImage(BRAND_ASSETS.images.commercialArray);
     setPrGallery([]);
     setPrReviewAuthor('');
     setPrReviewQuote('');
@@ -490,10 +509,10 @@ export function AdminPortalPage() {
   const resetReviewForm = () => {
     setEditingReviewId(null);
     setRvName('');
-    setRvLocation('Skardu, Gilgit-Baltistan');
+    setRvLocation('Islamabad / Skardu, Pakistan');
     setRvRating('5');
     setRvQuote('');
-    setRvDateLabel('Verified Google Maps Review');
+    setRvDateLabel('Key Institutional Client');
     setRvUrl(activeCms.googleMapsUrl || DEFAULT_SITE_CONTENT.googleMapsUrl);
   };
 
@@ -581,6 +600,9 @@ export function AdminPortalPage() {
             (l) =>
               l.fullName.toLowerCase().includes(q) ||
               l.email.toLowerCase().includes(q) ||
+              (l.phone || '').toLowerCase().includes(q) ||
+              (l.company || '').toLowerCase().includes(q) ||
+              (l.message || '').toLowerCase().includes(q) ||
               l.interest.toLowerCase().includes(q)
           )
         : leads,
@@ -923,7 +945,7 @@ export function AdminPortalPage() {
                   {currentTabTitle}
                 </h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Pak Macron Engineering Pvt Ltd · Skardu Control & Website CMS
+                  Pak Macron Engineering Services Pvt. Ltd. · Website CMS & Operations
                 </p>
               </div>
 
@@ -1082,7 +1104,7 @@ export function AdminPortalPage() {
                           <span>Wed</span>
                           <span>Fri</span>
                         </div>
-                        <span className="font-mono">Skardu Solar Activity</span>
+                        <span className="font-mono">Nationwide Solar Activity</span>
                       </div>
 
                       <div className="flex items-end justify-between gap-1 h-28">
@@ -1260,7 +1282,8 @@ export function AdminPortalPage() {
                         { id: 'home', label: 'Home Page' },
                         { id: 'services', label: 'Services Page' },
                         { id: 'subpages', label: 'Equipment, Calc & Booking' },
-                        { id: 'headerFooter', label: 'Header, Footer & 2s Popup' },
+                        { id: 'headerFooter', label: 'Header, Offices & Popup' },
+                        { id: 'agent', label: 'AI Agent Training' },
                       ] as Array<{ id: CmsSubSection; label: string }>
                     ).map((s) => (
                       <button
@@ -2129,7 +2152,7 @@ export function AdminPortalPage() {
                     {/* Calculators Page + 3 Notes */}
                     <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
                       <h2 className="text-base font-display font-bold">
-                        Calculators Page & 3 Skardu Engineering Notes
+                        Calculators Page & 3 Engineering Notes
                       </h2>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <input
@@ -2369,12 +2392,12 @@ export function AdminPortalPage() {
                       </div>
                     </div>
 
-                    {/* Quick 2-Second Entry Survey Settings */}
+                    {/* Quick Contact Side Popup Settings */}
                     <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <h2 className="text-base font-display font-bold flex items-center gap-2">
-                          <Sparkles className="w-4 h-4 text-[#F0AC00]" />
-                          2-Second Entry Quick Survey Popup (Name + Email)
+                          <Mail className="w-4 h-4 text-[#0057A8] dark:text-[#F0AC00]" />
+                          Floating Side Contact Popup
                         </h2>
                         <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
                           <input
@@ -2464,10 +2487,10 @@ export function AdminPortalPage() {
                       </div>
                     </div>
 
-                    {/* Company Contact & Footer */}
+                    {/* Company Contact, Islamabad & Skardu Offices & Footer */}
                     <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
                       <h2 className="text-base font-display font-bold">
-                        Company Info, Contact Numbers, Maps URL & Footer Copy
+                        Company Info, Offices, Contact Number & Footer Copy
                       </h2>
                       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div>
@@ -2482,7 +2505,9 @@ export function AdminPortalPage() {
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold mb-1">WhatsApp Number</label>
+                          <label className="block text-xs font-semibold mb-1">
+                            Official Phone / WhatsApp
+                          </label>
                           <input
                             type="text"
                             value={activeCms.whatsappNumber}
@@ -2499,7 +2524,9 @@ export function AdminPortalPage() {
                           />
                         </div>
                         <div>
-                          <label className="block text-xs font-semibold mb-1">Lead Engineer</label>
+                          <label className="block text-xs font-semibold mb-1">
+                            Engineering Desk Label
+                          </label>
                           <input
                             type="text"
                             value={activeCms.leadEngineerName}
@@ -2511,15 +2538,40 @@ export function AdminPortalPage() {
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                          <label className="block text-xs font-semibold mb-1">
+                            Islamabad Office Address
+                          </label>
+                          <input
+                            type="text"
+                            value={activeCms.pageExtras.islamabadAddress}
+                            onChange={(e) => {
+                              const nextIsb = e.target.value;
+                              patchCms((p) => ({
+                                ...p,
+                                address: `${p.pageExtras.skarduAddress} · ${nextIsb}`,
+                                pageExtras: { ...p.pageExtras, islamabadAddress: nextIsb },
+                              }));
+                            }}
+                            className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                          />
+                        </div>
                         <div>
                           <label className="block text-xs font-semibold mb-1">
                             Skardu Office Address
                           </label>
                           <input
                             type="text"
-                            value={activeCms.address}
-                            onChange={(e) => patchCms((p) => ({ ...p, address: e.target.value }))}
+                            value={activeCms.pageExtras.skarduAddress}
+                            onChange={(e) => {
+                              const nextSkd = e.target.value;
+                              patchCms((p) => ({
+                                ...p,
+                                address: `${nextSkd} · ${p.pageExtras.islamabadAddress}`,
+                                pageExtras: { ...p.pageExtras, skarduAddress: nextSkd },
+                              }));
+                            }}
                             className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
                           />
                         </div>
@@ -2594,69 +2646,243 @@ export function AdminPortalPage() {
                     </div>
                   </div>
                 )}
+
+                {/* CMS SUBTAB 5: AI SUPPORT AGENT TRAINING & CONFIGURATION */}
+                {cmsSection === 'agent' && (
+                  <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5">
+                        <MessageSquareText className="w-5 h-5 text-[#0057A8] dark:text-[#F0AC00]" />
+                        <div>
+                          <h2 className="text-base font-display font-bold">
+                            AI Support Agent & Business Training
+                          </h2>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            Powers the floating “{activeCms.pageExtras.agentButtonLabel || 'Talk to our Agent'}”
+                            chat widget strictly for {activeCms.companyName}.
+                          </p>
+                        </div>
+                      </div>
+
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={activeCms.pageExtras.agentEnabled}
+                          onChange={(e) =>
+                            patchCms((p) => ({
+                              ...p,
+                              pageExtras: { ...p.pageExtras, agentEnabled: e.target.checked },
+                            }))
+                          }
+                          className="rounded"
+                        />
+                        Enable Floating Agent Button
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">
+                          Floating Notification Text
+                        </label>
+                        <input
+                          type="text"
+                          value={activeCms.pageExtras.agentButtonLabel}
+                          onChange={(e) =>
+                            patchCms((p) => ({
+                              ...p,
+                              pageExtras: { ...p.pageExtras, agentButtonLabel: e.target.value },
+                            }))
+                          }
+                          placeholder="Talk to our Agent"
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Agent Title</label>
+                        <input
+                          type="text"
+                          value={activeCms.pageExtras.agentName}
+                          onChange={(e) =>
+                            patchCms((p) => ({
+                              ...p,
+                              pageExtras: { ...p.pageExtras, agentName: e.target.value },
+                            }))
+                          }
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1">Agent Subtitle</label>
+                        <input
+                          type="text"
+                          value={activeCms.pageExtras.agentSubtitle}
+                          onChange={(e) =>
+                            patchCms((p) => ({
+                              ...p,
+                              pageExtras: { ...p.pageExtras, agentSubtitle: e.target.value },
+                            }))
+                          }
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold mb-1">
+                        Opening Greeting Message
+                      </label>
+                      <input
+                        type="text"
+                        value={activeCms.pageExtras.agentGreeting}
+                        onChange={(e) =>
+                          patchCms((p) => ({
+                            ...p,
+                            pageExtras: { ...p.pageExtras, agentGreeting: e.target.value },
+                          }))
+                        }
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold">
+                          Business Knowledge & Training Instructions (Used by Backend Gemini Agent)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playKeyClick(3);
+                            patchCms((p) => ({
+                              ...p,
+                              pageExtras: {
+                                ...p.pageExtras,
+                                agentTrainingPrompt: DEFAULT_AGENT_TRAINING_PROMPT,
+                              },
+                            }));
+                            notify('Loaded official Pak Macron PDF company profile into AI Agent training.');
+                          }}
+                          className="px-3 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          Reset to Official PDF Profile
+                        </button>
+                      </div>
+                      <textarea
+                        rows={11}
+                        value={activeCms.pageExtras.agentTrainingPrompt}
+                        onChange={(e) =>
+                          patchCms((p) => ({
+                            ...p,
+                            pageExtras: { ...p.pageExtras, agentTrainingPrompt: e.target.value },
+                          }))
+                        }
+                        placeholder="Add FAQs, pricing ranges, warranties, office timings, or specific project notes..."
+                        className="w-full rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-4 py-3 text-xs leading-relaxed font-mono"
+                      />
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        All changes auto-save and are read securely by the server-side Gemini endpoint,
+                        alongside your live Equipment catalog, Projects list, and Islamabad/Skardu contact info.
+                      </p>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
             {/* === TAB 3: BOOKINGS & QUICK ENTRY LEADS === */}
             {tab === 'bookings' && (
               <div className="space-y-6">
-                {/* Section A: 2-Second Quick Popup Leads (Name + Email) */}
+                {/* Section A: Website Contact Popup Inquiries */}
                 <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
                   <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-[#F0AC00]" />
+                      <Mail className="w-4 h-4 text-[#0057A8] dark:text-[#F0AC00]" />
                       <h2 className="text-base font-display font-bold">
-                        Quick 2-Second Popup Leads (Name & Email)
+                        Contact Popup Inquiries
                       </h2>
                     </div>
                     <span className="font-mono text-xs text-slate-500">
-                      {filteredLeads.length} leads
+                      {filteredLeads.length} inquiries
                     </span>
                   </div>
 
                   {filteredLeads.length === 0 ? (
                     <div className="p-8 text-center text-xs text-slate-500">
-                      No quick popup leads yet. Visitors who submit their name & email on the
-                      2-second entry popup appear automatically here.
+                      No contact popup inquiries yet. Messages submitted from the floating side
+                      contact card appear automatically here.
                     </div>
                   ) : (
                     <div className="divide-y divide-slate-200 dark:divide-slate-800">
-                      {filteredLeads.map((ld) => (
-                        <div
-                          key={ld.id}
-                          className="p-4 sm:px-6 flex flex-wrap items-center justify-between gap-4"
-                        >
-                          <div className="space-y-0.5 min-w-0">
-                            <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                              {ld.fullName}
-                            </p>
-                            <p className="text-xs font-mono text-[#0057A8] dark:text-[#F0AC00]">
-                              {ld.email}
-                            </p>
-                            <p className="text-[11px] text-slate-500">Interest: {ld.interest}</p>
-                          </div>
+                      {filteredLeads.map((ld) => {
+                        const phoneDigits = (ld.phone || '').replace(/\D/g, '');
+                        const waNumber = phoneDigits.startsWith('0')
+                          ? `92${phoneDigits.slice(1)}`
+                          : phoneDigits;
+                        return (
+                          <div
+                            key={ld.id}
+                            className="p-4 sm:px-6 flex flex-wrap items-start justify-between gap-4"
+                          >
+                            <div className="space-y-1 min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                                  {ld.fullName}
+                                </p>
+                                {ld.company && (
+                                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                                    · {ld.company}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-mono text-[#0057A8] dark:text-[#F0AC00]">
+                                <span>{ld.email}</span>
+                                {ld.phone && <span className="text-slate-600 dark:text-slate-300">{ld.phone}</span>}
+                              </div>
+                              {ld.message ? (
+                                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed pt-0.5 max-w-2xl">
+                                  “{ld.message}”
+                                </p>
+                              ) : (
+                                <p className="text-[11px] text-slate-500">Interest: {ld.interest}</p>
+                              )}
+                            </div>
 
-                          <div className="flex items-center gap-2 shrink-0">
-                            <a
-                              href={`mailto:${ld.email}?subject=${encodeURIComponent(
-                                `Pak Macron Solar Estimate for ${ld.fullName}`
-                              )}`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0057A8]/10 text-[#0057A8] dark:text-[#F0AC00] text-xs font-semibold hover:bg-[#0057A8]/20"
-                            >
-                              <Mail className="w-3.5 h-3.5" />
-                              Email
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() => void deleteQuickLead(ld.id)}
-                              aria-label={`Delete lead ${ld.fullName}`}
-                              className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-600"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {waNumber && (
+                                <a
+                                  href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
+                                    `Assalam-o-Alaikum ${ld.fullName}, thank you for contacting ${activeCms.companyName}.`
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25D366]/15 text-emerald-700 dark:text-emerald-400 text-xs font-semibold hover:bg-[#25D366]/25"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  WhatsApp
+                                </a>
+                              )}
+                              <a
+                                href={`mailto:${ld.email}?subject=${encodeURIComponent(
+                                  `${activeCms.companyName} — Reply to your inquiry`
+                                )}`}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0057A8]/10 text-[#0057A8] dark:text-[#F0AC00] text-xs font-semibold hover:bg-[#0057A8]/20"
+                              >
+                                <Mail className="w-3.5 h-3.5" />
+                                Email
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => void deleteQuickLead(ld.id)}
+                                aria-label={`Delete lead ${ld.fullName}`}
+                                className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-red-600"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -3257,7 +3483,7 @@ export function AdminPortalPage() {
                       required
                       value={rvLocation}
                       onChange={(e) => setRvLocation(e.target.value)}
-                      placeholder="Skardu Area"
+                      placeholder="City / Project Location"
                       className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
                     />
                     <select

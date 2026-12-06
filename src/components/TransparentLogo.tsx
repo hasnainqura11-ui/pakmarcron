@@ -17,7 +17,7 @@ const processedCache = new Map<string, string>();
 export function TransparentLogo({
   className = 'h-11 w-auto',
   variant = 'onLight',
-  alt = 'Pak Macron Engineering Pvt Ltd Logo',
+  alt = 'Pak Macron Engineering Services Pvt. Ltd. Logo',
 }: TransparentLogoProps) {
   const cacheKey = `${BRAND_ASSETS.logoPath}_${variant}`;
   const [src, setSrc] = useState<string>(() => processedCache.get(cacheKey) || BRAND_ASSETS.logoPath);

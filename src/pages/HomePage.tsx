@@ -387,9 +387,9 @@ export function HomePage() {
                 <div className="flex items-center justify-between text-[11px] text-slate-500">
                   <span className="flex items-center gap-1 font-medium text-slate-700">
                     <Clock className="w-3.5 h-3.5 text-[#0057A8]" />
-                    Skardu Survey Slots ({MONTH_NAMES[calMonth].slice(0, 3)} {selectedDay})
+                    Consultation Slots ({MONTH_NAMES[calMonth].slice(0, 3)} {selectedDay})
                   </span>
-                  <span className="font-mono text-emerald-700 font-semibold">Engineer Available</span>
+                  <span className="font-mono text-emerald-700 font-semibold">Team Available</span>
                 </div>
 
                 <div className="grid grid-cols-4 gap-1.5">
@@ -422,7 +422,7 @@ export function HomePage() {
                     soundEngine.playSuccessChime();
                     openBookingModal({
                       preferredDate: formattedSelectedIsoDate,
-                      serviceType: `Skardu Solar Roof Survey (${selectedSlot})`,
+                      serviceType: `Solar Site Survey (${selectedSlot})`,
                     });
                   }}
                   className="w-full py-2.5 px-4 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
@@ -800,14 +800,19 @@ export function HomePage() {
               <div className="aspect-[16/10] bg-slate-200 overflow-hidden">
                 <SmartImage
                   src={siteContent.terrainImageBottomCenter}
-                  alt={`${siteContent.leadEngineerName} Solar Project Engineer in Skardu`}
+                  alt={`${siteContent.companyName} Engineering Team`}
                   className="w-full h-full object-cover"
                 />
               </div>
               <div className="p-4 text-xs text-slate-600 space-y-1">
-                <p className="font-semibold text-slate-900">{siteContent.address}</p>
+                <p className="font-semibold text-slate-900">
+                  Islamabad: {siteContent.pageExtras.islamabadAddress}
+                </p>
+                <p className="font-semibold text-slate-900">
+                  Skardu: {siteContent.pageExtras.skarduAddress}
+                </p>
                 <p>
-                  Hours: {siteContent.hours} · WhatsApp: {siteContent.whatsappNumber}
+                  Hours: {siteContent.hours} · Contact: {siteContent.whatsappNumber}
                 </p>
               </div>
             </div>

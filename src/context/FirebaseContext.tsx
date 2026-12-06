@@ -69,6 +69,9 @@ export interface QuickLeadRecord {
   id: string;
   fullName: string;
   email: string;
+  phone?: string;
+  company?: string;
+  message?: string;
   interest: string;
   ownerId: string;
   createdAt?: unknown;
@@ -125,10 +128,27 @@ export interface PakMacronBackupFile {
 }
 
 const SUPER_ADMIN_EMAIL = 'hasnainqura11@gmail.com';
-const DEMO_CMS_STORAGE_KEY = 'pakmacron_demo_cms_v1';
+const DEMO_CMS_STORAGE_KEY = 'pakmacron_demo_cms_v2';
 const DEMO_CRED_STORAGE_KEY = 'pakmacron_demo_credentials_v1';
 const DEMO_SESSION_KEY = 'pakmacron_demo_session_v1';
-const DEMO_EXTRA_STORAGE_KEY = 'pakmacron_demo_records_v1';
+const DEMO_EXTRA_STORAGE_KEY = 'pakmacron_demo_records_v2';
+
+const LEGACY_DEMO_PROJECT_IDS = new Set([
+  'tufail-colony-villa',
+  'mashabrum-lodge',
+  'kachura-cold-storage',
+  'shigar-clinic',
+  'hussainabad-irrigation',
+  'satellite-town-home',
+]);
+
+const LEGACY_DEMO_REVIEW_IDS = new Set([
+  'rev-akbar-khan',
+  'rev-fatima-batool',
+  'rev-tariq-mehmood',
+  'rev-ghulam-abbas',
+  'rev-zainab-bano',
+]);
 
 interface DemoExtraRecords {
   equipment: EquipmentProduct[];
@@ -388,6 +408,9 @@ interface FirebaseContextValue {
   saveQuickLead: (payload: {
     fullName: string;
     email: string;
+    phone?: string;
+    company?: string;
+    message?: string;
     interest?: string;
   }) => Promise<QuickLeadRecord>;
   deleteQuickLead: (leadId: string) => Promise<void>;
@@ -472,14 +495,20 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [mediaAssets, setMediaAssets] = useState<MediaAssetRecord[]>([]);
 
   const siteContent: SiteContentConfig = useMemo(() => {
+    const cloudSynced =
+      cloudSiteContent &&
+      (cloudSiteContent.pageExtras?.profileSyncedPdf === true ||
+        cloudSiteContent.companyName !== 'Pak Macron Engineering Pvt Ltd');
+    const effectiveCloud = cloudSynced ? cloudSiteContent : null;
+
     const mergedPageExtras = {
       ...DEFAULT_PAGE_EXTRAS,
-      ...(cloudSiteContent?.pageExtras || {}),
+      ...(effectiveCloud?.pageExtras || {}),
       ...(localCmsOverride?.pageExtras || {}),
     };
     return {
       ...DEFAULT_SITE_CONTENT,
-      ...(cloudSiteContent || {}),
+      ...(effectiveCloud || {}),
       ...(localCmsOverride || {}),
       pageExtras: mergedPageExtras,
       demoAdminEmail: demoCredentials.email,
@@ -529,9 +558,15 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const projects = useMemo(() => {
     const byId = new Map<string, ProjectCase>();
     PROJECTS.forEach((p) => byId.set(p.id, normalizeProjectRecord(p)));
-    demoExtra.projects.forEach((p) => byId.set(p.id, normalizeProjectRecord(p)));
-    cloudProjects.forEach((p) => byId.set(p.id, normalizeProjectRecord(p)));
-    const combinedCloud = [...cloudProjects, ...demoExtra.projects];
+    demoExtra.projects
+      .filter((p) => !LEGACY_DEMO_PROJECT_IDS.has(p.id))
+      .forEach((p) => byId.set(p.id, normalizeProjectRecord(p)));
+    cloudProjects
+      .filter((p) => !LEGACY_DEMO_PROJECT_IDS.has(p.id))
+      .forEach((p) => byId.set(p.id, normalizeProjectRecord(p)));
+    const combinedCloud = [...cloudProjects, ...demoExtra.projects].filter(
+      (c) => !LEGACY_DEMO_PROJECT_IDS.has(c.id)
+    );
     const customFirst = combinedCloud
       .filter(
         (c, idx, arr) =>
@@ -545,9 +580,15 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const reviews = useMemo(() => {
     const byId = new Map<string, GoogleReviewRecord>();
     DEFAULT_GOOGLE_REVIEWS.forEach((r) => byId.set(r.id, r));
-    demoExtra.reviews.forEach((r) => byId.set(r.id, r));
-    cloudReviews.forEach((r) => byId.set(r.id, r));
-    const combinedCloud = [...cloudReviews, ...demoExtra.reviews];
+    demoExtra.reviews
+      .filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(r.id))
+      .forEach((r) => byId.set(r.id, r));
+    cloudReviews
+      .filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(r.id))
+      .forEach((r) => byId.set(r.id, r));
+    const combinedCloud = [...cloudReviews, ...demoExtra.reviews].filter(
+      (c) => !LEGACY_DEMO_REVIEW_IDS.has(c.id)
+    );
     const customFirst = combinedCloud.filter(
       (c, idx, arr) =>
         !DEFAULT_GOOGLE_REVIEWS.some((d) => d.id === c.id) &&
@@ -824,16 +865,25 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const saveQuickLead = async (payload: {
     fullName: string;
     email: string;
+    phone?: string;
+    company?: string;
+    message?: string;
     interest?: string;
   }): Promise<QuickLeadRecord> => {
     const current = auth.currentUser;
     const ownerId = current && current.emailVerified ? current.uid : 'public-guest';
     const id = sanitizeId(`ld-${Date.now()}-${Math.floor(Math.random() * 1000)}`);
+    const cleanCompany = (payload.company || '').trim().slice(0, 100);
+    const cleanPhone = (payload.phone || '').trim().slice(0, 30);
+    const cleanMessage = (payload.message || '').trim().slice(0, 600);
     const record = {
       id,
       fullName: payload.fullName.trim().slice(0, 100),
       email: payload.email.trim().slice(0, 120),
-      interest: (payload.interest || 'Quick Entry Solar Survey').slice(0, 80),
+      phone: cleanPhone,
+      company: cleanCompany,
+      message: cleanMessage,
+      interest: (payload.interest || cleanCompany || 'Solar Inquiry').slice(0, 80),
       ownerId,
       createdAt: serverTimestamp(),
     };
@@ -1302,7 +1352,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     };
 
     const backup: PakMacronBackupFile = {
-      app: 'Pak Macron Engineering Pvt Ltd',
+      app: 'Pak Macron Engineering Services Pvt. Ltd.',
       version: '3.0',
       exportedAt: new Date().toISOString(),
       data: {

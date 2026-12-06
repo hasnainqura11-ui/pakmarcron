@@ -47,6 +47,10 @@ export interface CalculatorNoteItem {
 }
 
 export interface PageExtrasConfig {
+  profileSyncedPdf?: boolean;
+  islamabadAddress: string;
+  skarduAddress: string;
+  totalPortfolioLabel: string;
   navHomeLabel: string;
   navServicesLabel: string;
   navEquipmentLabel: string;
@@ -71,6 +75,13 @@ export interface PageExtrasConfig {
   quickPopupHeading: string;
   quickPopupSubtext: string;
   quickPopupButtonLabel: string;
+  // AI Agent ("Talk to our Agent" backed by Gemini)
+  agentEnabled: boolean;
+  agentButtonLabel: string;
+  agentName: string;
+  agentSubtitle: string;
+  agentGreeting: string;
+  agentTrainingPrompt: string;
 }
 
 export interface SiteContentConfig {
@@ -124,7 +135,7 @@ export interface SiteContentConfig {
   labKicker: string;
   labHeading: string;
   labSubtext: string;
-  // Section 6: Google Maps Client Reviews
+  // Section 6: Client & Institutional Highlights
   reviewsHeading: string;
   reviewsSubtext: string;
   // Subpage Headers & Services
@@ -137,9 +148,9 @@ export interface SiteContentConfig {
   calculatorsPageSubtext: string;
   projectsPageTitle: string;
   projectsPageSubtext: string;
-  // Full per-page & quick entry popup config
+  // Full per-page, quick contact popup & AI agent training config
   pageExtras: PageExtrasConfig;
-  // Demo Admin Credentials (preview login until final password system)
+  // Admin Login Credentials
   demoAdminEmail: string;
   demoAdminPassword: string;
 }
@@ -147,135 +158,176 @@ export interface SiteContentConfig {
 export const PAK_MACRON_MAPS_URL =
   'https://www.google.com/maps/place/Pak+Macron+Engineering+Services+Skardu,+Gilgit+Baltistan/data=!4m2!3m1!1s0x0:0xc6c235bb49ddc49b?sa=X&ved=1t:2428&ictx=111';
 
+export const DEFAULT_AGENT_TRAINING_PROMPT = `Official Business Profile — Pak Macron Engineering Services Pvt. Ltd.:
+- Overview: Leading provider of solar energy and electrical engineering solutions in Pakistan with 8+ years of industry experience and more than 3.5 Megawatts (3.5+ MW) of completed installations nationwide.
+- Core Expertise:
+  1. Solar Power Solutions (On-grid, Off-grid, and Hybrid)
+  2. Solar Pumping Systems & Solar Geysers
+  3. Electrical System Maintenance & Engineering (including term contracts & fire alarm systems)
+  4. Project Design, Implementation, and After-Sales Support
+- Offices & Contact:
+  - Islamabad Office: Plaza Road E, Naval Anchorage, Islamabad
+  - Skardu Office: Near BMC Hotel, College Road, Skardu
+  - Official Contact / WhatsApp: 03422900942 (+92 342 2900942)
+  - Hours: 9:00 AM – 5:00 PM (Mon – Sat)
+- Key Clients & Completed Projects (3.5+ MW Total):
+  - Embassy of Korea, Diplomatic Enclave Islamabad: 250 kW Solar On-Grid System
+  - PAF Base Qadri Skardu: 331 kW + 180 kW Solar Hybrid Systems
+  - Joint Staff (JS) Headquarters, Chaklala Garrison Rawalpindi: 170 kW + 100 kW Solar Hybrid Systems + Term Electrical Maintenance Contract
+  - HBL Microfinance Bank: 12 kW Solar Hybrid across 200+ branches nationwide, 40 kW at Daroghywal Lahore & Multan branches, 20 kW On-Grid across 10 branches
+  - HBL Foundation, Defence Head Office Islamabad, Uswa Education System
+  - New International Airport Islamabad: RRB & RTC Tower installation & commissioning
+  - 323 Brigade Siachen Khaplu: 55 kW (50 HP) Solar Pumping System
+  - NLI Centre Bonji: Maintenance of 100 kW Solar Hybrid System
+  - APS Gilgit: 50 kW Solar Hybrid System
+  - RHQ Hospital Skardu (30 kW Hybrid), Chief Court Skardu (20 kW Hybrid), Cadet College Skardu (20 kW / 20 HP Pump), Abdullah Hospital Skardu (12 kW Hybrid)
+  - Avari Hotel Skardu: Complete Fire Alarm System installation & commissioning
+  - PAF Risalpure (Solar Geyser), FCNA Gilgit (10 kW Pump), IFAD Khaplu & Gilgit (10 kW / 10 HP Pump), Hostel funded by German NGO (20 kW), Bani Gala Islamabad (20 kW), Model School Madina Colony (14 kW), Madina Colony Skardu (3 kW × 5 Solar Pumping).
+- Guidelines for Answering:
+  - Only answer questions about Pak Macron Engineering Services Pvt. Ltd., solar & electrical engineering, our services, projects, calculators/sizing, equipment, offices, and booking/WhatsApp contact.
+  - If someone asks for a custom quotation or roof inspection, encourage them to book a site survey on the site or reach our team at 03422900942 (+92 342 2900942).`;
+
 export const DEFAULT_GOOGLE_REVIEWS: GoogleReviewRecord[] = [
   {
-    id: 'rev-akbar-khan',
-    name: 'Haji Akbar Khan',
-    location: 'College Road, Skardu',
+    id: 'client-hbl-microfinance',
+    name: 'HBL Microfinance Bank',
+    location: '200+ Branches Nationwide',
     rating: 5,
     quote:
-      'Pak Macron installed our 35 kW lodge solar system cleanly before tourist season. Our diesel generator runtime dropped almost to zero.',
-    dateLabel: 'Verified Google Maps Review',
+      'Multi-branch solarization across 200+ banking branches (12 kW hybrid, 40 kW Lahore & Multan, 20 kW on-grid) delivering uninterrupted banking operations and significant energy savings.',
+    dateLabel: 'Key Institutional Client',
     reviewUrl: PAK_MACRON_MAPS_URL,
     visible: true,
   },
   {
-    id: 'rev-fatima-batool',
-    name: 'Dr. Fatima Batool',
-    location: 'Shigar, Baltistan',
+    id: 'client-js-headquarters',
+    name: 'Joint Staff Headquarters',
+    location: 'Chaklala Garrison, Rawalpindi',
     rating: 5,
     quote:
-      'Our diagnostic clinic needed zero-millisecond power backup for lab machines. Engineer Ikhlaq Hussain sized the LiFePO4 bank accurately.',
-    dateLabel: 'Verified Google Maps Review',
+      'Delivered 170 kW & 100 kW Solar Hybrid installations alongside term electrical maintenance solutions for one of the most critical institutional facilities in the country.',
+    dateLabel: 'Key Institutional Client',
     reviewUrl: PAK_MACRON_MAPS_URL,
     visible: true,
   },
   {
-    id: 'rev-tariq-mehmood',
-    name: 'Tariq Mehmood',
-    location: 'Tufail Colony, Skardu',
+    id: 'client-paf-base-qadri',
+    name: 'PAF Base Qadri',
+    location: 'Skardu, Gilgit-Baltistan',
     rating: 5,
     quote:
-      'Clean galvanized mounting, neat DC/AC breaker box, and genuine 585W panels. Even in winter sun, our home stays comfortably powered.',
-    dateLabel: 'Verified Google Maps Review',
+      'Engineered, installed, and commissioned 331 kW and 180 kW Solar Hybrid Systems built for high-altitude reliability and continuous operational readiness.',
+    dateLabel: '3.5+ MW Proven Delivery',
     reviewUrl: PAK_MACRON_MAPS_URL,
     visible: true,
   },
   {
-    id: 'rev-ghulam-abbas',
-    name: 'Ghulam Abbas',
-    location: 'Lower Kachura, Skardu',
+    id: 'client-embassy-korea',
+    name: 'Embassy of Korea',
+    location: 'Diplomatic Enclave, Islamabad',
     rating: 5,
     quote:
-      'Running fruit cold storage on solar seemed complex until Pak Macron executed the 65 kW microgrid on schedule with full testing.',
-    dateLabel: 'Verified Google Maps Review',
+      'Designing, installation, and commissioning of a 250 kW Commercial Solar On-Grid System in Islamabad, alongside RRB & RTC Tower execution at New Islamabad Airport.',
+    dateLabel: 'Islamabad Portfolio',
     reviewUrl: PAK_MACRON_MAPS_URL,
     visible: true,
   },
   {
-    id: 'rev-zainab-bano',
-    name: 'Zainab Bano',
-    location: 'Satellite Town, Skardu',
+    id: 'client-healthcare-education',
+    name: 'Uswa, RHQ Hospital & Avari',
+    location: 'Islamabad, Skardu & Gilgit',
     rating: 5,
     quote:
-      'Fast local maintenance support and honest pricing. Having a responsive Skardu engineering team on College Road makes all the difference.',
-    dateLabel: 'Verified Google Maps Review',
+      'Trusted by Defence Head Office Islamabad, HBL Foundation, Uswa Education System, RHQ Hospital Skardu (30 kW), APS Gilgit (50 kW), and Avari Hotel Skardu.',
+    dateLabel: 'Commercial & Institutional',
     reviewUrl: PAK_MACRON_MAPS_URL,
     visible: true,
   },
 ];
 
 export const DEFAULT_PAGE_EXTRAS: PageExtrasConfig = {
+  profileSyncedPdf: true,
+  islamabadAddress: COMPANY_INFO.islamabadAddress,
+  skarduAddress: COMPANY_INFO.skarduAddress,
+  totalPortfolioLabel: COMPANY_INFO.totalCapacityCompleted,
   navHomeLabel: 'Home',
   navServicesLabel: 'Services',
   navEquipmentLabel: 'Equipment',
   navCalculatorsLabel: 'Calculators',
   navProjectsLabel: 'Projects',
-  homeBookingKicker: 'Visit or Schedule Our Team',
-  homeBookingHeading: 'Book a Site Survey with Engineer Ikhlaq Hussain',
-  projectsReelCaption: 'Completed Baltistan Systems — Click any slide to inspect photos & specifications',
-  servicesPageKicker: 'Solar PV & Technical Services · Since 2018',
-  servicesWorkflowHeading: 'How Pak Macron Delivers Every Installation',
+  homeBookingKicker: 'Islamabad & Skardu Offices',
+  homeBookingHeading: 'Schedule a Solar or Electrical Engineering Consultation',
+  projectsReelCaption:
+    '3.5+ Megawatts Completed Nationwide — Click any slide to inspect specifications & photos',
+  servicesPageKicker: '8+ Years Experience · 3.5+ Megawatts Completed',
+  servicesWorkflowHeading: 'How Pak Macron Executes Every Project',
   servicesStages: [
     {
       step: '01',
-      title: 'Site Survey & Shade Audit',
+      title: 'Site Survey & Load Assessment',
       detail:
-        'On-site roof measurement, structural check, sun-path shading analysis, and load meter inspection across Skardu & Baltistan.',
+        'Detailed technical site inspection across Islamabad, Skardu, Gilgit-Baltistan, and nationwide branches to verify roof/ground structure and energy demand.',
     },
     {
       step: '02',
-      title: 'PV Sizing & Engineering BoQ',
+      title: 'Engineering Design & BoQ',
       detail:
-        'Complete electrical schematic, MPPT string voltage calculation, battery autonomy sizing, and transparent component quotation.',
+        'Complete electrical and PV engineering for On-grid, Off-grid, Hybrid, Solar Pumping, or Maintenance contracts with transparent specifications.',
     },
     {
       step: '03',
-      title: 'Galvanized Mounting & Installation',
+      title: 'Installation & Commissioning',
       detail:
-        'High-wind 14-gauge hot-dip galvanized racking, UV-rated 6mm DC cabling, SPD surge protection, and copper earthing.',
+        'Execution by our dedicated team of engineers and technicians—overcoming geographic and logistical challenges across Pakistan.',
     },
     {
       step: '04',
-      title: 'Commissioning & Ongoing Maintenance',
+      title: 'After-Sales & Term Maintenance',
       detail:
-        'Full load transfer testing, inverter monitoring handover, and scheduled thermal/IV-curve preventive maintenance.',
+        'Responsive after-sales support, preventive system diagnostics, and long-term electrical O&M contracts.',
     },
   ],
-  equipmentPageKicker: 'Skardu Wholesale & Retail Stock',
-  calculatorsPageKicker: 'Sound-Enabled Interactive Solar Engineering Lab',
+  equipmentPageKicker: 'Solar & Electrical Components',
+  calculatorsPageKicker: 'Interactive Solar Engineering & Sizing Lab',
   calculatorNotes: [
     {
       id: 'note-1',
-      title: '2,228m Elevation UV Advantage',
+      title: 'Megawatt-Scale Engineering',
       detail:
-        'Skardu’s thinner mountain atmosphere delivers stronger direct normal irradiance than lowland cities, yielding up to 5.8 peak sun hours on clear summer days.',
+        'Backed by over 8 years of field experience and 3.5+ MW completed across embassies, defense bases, banks, and hospitals.',
     },
     {
       id: 'note-2',
-      title: 'Cool Ambient Cell Efficiency',
+      title: 'On-Grid, Off-Grid & Hybrid',
       detail:
-        'Solar panels lose voltage at 45°C+ plains temperatures. Baltistan’s crisp air keeps silicon cell temperatures lower, preserving peak wattage output and snow albedo boost.',
+        'Sized accurately for zero load-shedding—whether grid-tied commercial net-metering in Islamabad or hybrid storage in Skardu and Gilgit.',
     },
     {
       id: 'note-3',
-      title: 'Winter Heating Load Margin',
+      title: 'Dedicated After-Sales Support',
       detail:
-        'Switch the calculator to Winter (4.2h Sun) mode before ordering if you plan to run electric blowers, geysers, or heat pumps during December–February.',
+        'Supported directly by our Islamabad (Naval Anchorage) and Skardu (College Road) engineering offices.',
     },
   ],
-  projectsPageKicker: 'Skardu & Gilgit-Baltistan Portfolio',
-  bookingPageKicker: 'Site Survey, Maintenance & Equipment Orders',
-  bookingPageTitle: 'Book Your Skardu Solar Engineering Appointment',
+  projectsPageKicker: '3.5+ Megawatts Completed Nationwide',
+  bookingPageKicker: 'Solar Installations, Maintenance & Consultations',
+  bookingPageTitle: 'Book a Solar or Electrical Consultation',
   bookingPageSubtext:
-    'Schedule an on-roof technical inspection with Engineer Ikhlaq Hussain or finalize your equipment pickup from our College Road office.',
-  bookingPagePhoto: BRAND_ASSETS.images.skarduVilla,
+    'Connect with Pak Macron Engineering Services Pvt. Ltd. from our Islamabad (Naval Anchorage) or Skardu (College Road) offices for site surveys and project quotes.',
+  bookingPagePhoto: BRAND_ASSETS.images.commercialArray,
   quickPopupEnabled: true,
   quickPopupDelaySec: 2,
-  quickPopupHeading: 'Get Your Free Skardu Solar Estimate in 2 Seconds',
+  quickPopupHeading: 'Have a question?',
   quickPopupSubtext:
-    'Drop your name and email for instant priority callback & winter-ready solar pricing from Engineer Ikhlaq Hussain.',
-  quickPopupButtonLabel: 'Send Quick Request',
+    'Contact us today to see how we can help you find the right solar solution for your property.',
+  quickPopupButtonLabel: 'Get in touch',
+  agentEnabled: true,
+  agentButtonLabel: 'Talk to our Agent',
+  agentName: 'Pak Macron Agent',
+  agentSubtitle: 'Official Solar & Engineering Support',
+  agentGreeting:
+    'Assalam-o-Alaikum! Welcome to Pak Macron Engineering Services Pvt. Ltd. Ask me anything about our solar solutions, 3.5+ MW completed projects, or Islamabad & Skardu offices.',
+  agentTrainingPrompt: DEFAULT_AGENT_TRAINING_PROMPT,
 };
 
 export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
@@ -288,160 +340,160 @@ export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
   whatsappDigits: COMPANY_INFO.whatsappDigits,
   googleMapsUrl: PAK_MACRON_MAPS_URL,
   googleMapsRating: '5.0',
-  googleMapsReviewCount: 'Google Maps Verified',
+  googleMapsReviewCount: '8+ Years · 3.5+ MW Delivered',
   leadEngineerName: COMPANY_INFO.leadEngineer.name,
   leadEngineerRole: COMPANY_INFO.leadEngineer.role,
   leadEngineerExperience: COMPANY_INFO.leadEngineer.experience,
   leadEngineerBio: COMPANY_INFO.leadEngineer.bio,
   bookingButtonLabel: 'Booking',
   footerDescription:
-    'Pak Macron Engineering Pvt Ltd is Skardu’s trusted solar energy and engineering firm since 2018, delivering residential, commercial, and industrial PV systems across Gilgit-Baltistan.',
+    'Pak Macron Engineering Services Pvt. Ltd. is a leading provider of solar energy and electrical engineering solutions in Pakistan with 8+ years of experience and over 3.5 Megawatts completed nationwide.',
   footerCopyright: `Copyright © ${COMPANY_INFO.name} ${new Date().getFullYear()}`,
-  footerSubtext: 'Clean Mountain Solar Power for Gilgit-Baltistan.',
-  heroHeadlineLine1: 'Power Your',
-  heroHeadlineLine2: 'Skardu Property',
-  heroHeadlineLine3: 'Today!',
+  footerSubtext: 'Islamabad (Naval Anchorage) · Skardu (College Road) · Contact: 03422900942',
+  heroHeadlineLine1: 'Megawatt-Scale',
+  heroHeadlineLine2: 'Solar Engineering',
+  heroHeadlineLine3: 'Nationwide!',
   heroSubtext:
-    'Ready for Zero Load-Shedding? Schedule Your Skardu Site Survey and Switch to Clean Baltistan Solar Power.',
-  heroBgImage: BRAND_ASSETS.images.skarduVilla,
+    'Over 8 Years of Experience & 3.5+ MW Completed — Designing, Installing & Maintaining On-Grid, Off-Grid & Hybrid Solar Systems Across Pakistan.',
+  heroBgImage: BRAND_ASSETS.images.commercialArray,
   heroOrbits: [
     {
-      id: 'high-yield',
-      label: 'High-Yield',
-      caption: 'N-Type TOPCon Bifacial Modules',
+      id: 'on-grid',
+      label: 'On-Grid',
+      caption: 'Commercial & Diplomatic Systems (up to 250+ kW)',
       image: BRAND_ASSETS.images.panelDetail,
     },
     {
-      id: 'all-season',
-      label: 'All-Season',
-      caption: '5400 Pa Snow-Load Mounting',
-      image: BRAND_ASSETS.images.commercialArray,
+      id: 'hybrid',
+      label: 'Hybrid PV',
+      caption: 'Defense, Hospital & Banking Microgrids',
+      image: BRAND_ASSETS.images.skarduVilla,
     },
     {
-      id: 'zero-outage',
-      label: 'Zero-Outage',
-      caption: 'IP65 Hybrid & LiFePO4 Backup',
-      image: BRAND_ASSETS.images.equipmentShowroom,
+      id: 'maintenance',
+      label: 'O&M Care',
+      caption: 'Electrical Maintenance & After-Sales Support',
+      image: BRAND_ASSETS.images.engineerInspection,
     },
   ],
-  packagesHeading: 'Choose the Best Solar System for Your Property!',
+  packagesHeading: 'Proven Solar Solutions for Every Sector!',
   packagesSubtext:
-    'Engineered for residential homes, hotels, and cold storages in Skardu since 2018 with Tier-1 panels and warranty-backed inverters.',
+    'Serving commercial, institutional, banking, defense, and residential clients across Pakistan from our Islamabad and Skardu offices.',
   packagesCtaLabel: 'Booking',
-  calendarHeading: 'Check Solar Survey Availability On This Calendar',
+  calendarHeading: 'Check Consultation Availability On This Calendar',
   packages: [
     {
-      id: 'pkg-5kw',
-      title: '5 kW Home Hybrid',
-      subtitle: 'Ideal for 4–6 room residences',
+      id: 'pkg-hybrid',
+      title: 'Hybrid Solar PV',
+      subtitle: '12 kW – 331 kW uninterrupted backup',
       image: BRAND_ASSETS.images.skarduVilla,
+      to: '/projects',
+    },
+    {
+      id: 'pkg-ongrid',
+      title: 'Commercial On-Grid',
+      subtitle: '20 kW – 250+ kW net-metering',
+      image: BRAND_ASSETS.images.commercialArray,
+      to: '/projects',
+    },
+    {
+      id: 'pkg-pumping',
+      title: 'Solar Pumping Systems',
+      subtitle: '3 kW – 55 kW (50 HP) pumping',
+      image: BRAND_ASSETS.images.industrialMicrogrid,
       to: '/services',
     },
     {
-      id: 'pkg-10kw',
-      title: '10 kW Villa Pro',
-      subtitle: 'Full heating & kitchen autonomy',
-      image: BRAND_ASSETS.images.equipmentShowroom,
-      to: '/calculators',
-    },
-    {
-      id: 'pkg-35kw',
-      title: '35 kW Commercial',
-      subtitle: 'Hotels, plazas & clinics',
-      image: BRAND_ASSETS.images.commercialArray,
-      to: '/projects',
-    },
-    {
-      id: 'pkg-65kw',
-      title: '65 kW Industrial',
-      subtitle: 'Cold storage & crushers',
-      image: BRAND_ASSETS.images.industrialMicrogrid,
-      to: '/projects',
+      id: 'pkg-maintenance',
+      title: 'Electrical O&M',
+      subtitle: 'Term contracts, towers & fire alarms',
+      image: BRAND_ASSETS.images.engineerInspection,
+      to: '/services',
     },
     {
       id: 'pkg-supply',
       title: 'Tier-1 Equipment',
-      subtitle: 'Panels, inverters & batteries',
-      image: BRAND_ASSETS.images.panelDetail,
+      subtitle: 'Panels, inverters & lithium storage',
+      image: BRAND_ASSETS.images.equipmentShowroom,
       to: '/equipment',
     },
     {
-      id: 'pkg-audit',
-      title: 'Site Engineering',
-      subtitle: 'Consulting & maintenance',
-      image: BRAND_ASSETS.images.engineerInspection,
-      to: '/services',
+      id: 'pkg-sizing',
+      title: 'Solar Sizing Lab',
+      subtitle: 'Interactive load & autonomy tools',
+      image: BRAND_ASSETS.images.panelDetail,
+      to: '/calculators',
     },
   ],
   facilitiesLeadText:
-    'Experience dependable solar performance tailored to Skardu homes, commercial lodges, and high-load facilities.',
-  facilitiesHeading: 'Premier Solar Systems and Engineering Services',
+    'Overcoming geographic and logistical challenges to deliver sustainable energy solutions to commercial, institutional, and residential clients across Pakistan.',
+  facilitiesHeading: 'Core Expertise & Nationwide Capabilities',
   facilitiesCtaLabel: 'See All',
   facilities: [
     {
-      id: 'fac-res',
-      title: 'Residential PV',
-      image: BRAND_ASSETS.images.skarduVilla,
-      heightClass: 'lg:h-[250px]',
-      to: '/services',
-    },
-    {
-      id: 'fac-inv',
-      title: 'Hybrid Inverters',
-      image: BRAND_ASSETS.images.equipmentShowroom,
-      heightClass: 'lg:h-[295px]',
-      to: '/equipment',
-    },
-    {
-      id: 'fac-bat',
-      title: 'LiFePO4 & Cells',
-      image: BRAND_ASSETS.images.panelDetail,
-      heightClass: 'lg:h-[355px]',
-      to: '/equipment',
-    },
-    {
-      id: 'fac-com',
-      title: 'Commercial Arrays',
+      id: 'fac-ongrid',
+      title: 'On-Grid Solar',
       image: BRAND_ASSETS.images.commercialArray,
-      heightClass: 'lg:h-[295px]',
+      heightClass: 'lg:h-[250px]',
       to: '/projects',
     },
     {
-      id: 'fac-mnt',
-      title: 'Site Maintenance',
+      id: 'fac-hybrid',
+      title: 'Hybrid Systems',
+      image: BRAND_ASSETS.images.equipmentShowroom,
+      heightClass: 'lg:h-[295px]',
+      to: '/services',
+    },
+    {
+      id: 'fac-megawatt',
+      title: '3.5+ MW Delivered',
+      image: BRAND_ASSETS.images.industrialMicrogrid,
+      heightClass: 'lg:h-[355px]',
+      to: '/projects',
+    },
+    {
+      id: 'fac-pumping',
+      title: 'Solar Pumping',
+      image: BRAND_ASSETS.images.panelDetail,
+      heightClass: 'lg:h-[295px]',
+      to: '/services',
+    },
+    {
+      id: 'fac-maint',
+      title: 'Electrical O&M',
       image: BRAND_ASSETS.images.engineerInspection,
       heightClass: 'lg:h-[250px]',
       to: '/services',
     },
   ],
-  terrainHeading: 'Engineered for Skardu’s Terrain and Climate',
+  terrainHeading: 'Nationwide Execution from Islamabad to Skardu',
   terrainDescription:
-    'Led by Solar Project Engineer Ikhlaq Hussain (5 Years Experience), every array is built for Baltistan sun and snow loads.',
+    'Backed by 8+ years of industry experience and offices in Naval Anchorage Islamabad and College Road Skardu.',
   terrainCtaLabel: 'More Info',
-  terrainImageLeft: BRAND_ASSETS.images.skarduVilla,
+  terrainImageLeft: BRAND_ASSETS.images.commercialArray,
   terrainImageTopCenter: BRAND_ASSETS.images.panelDetail,
   terrainImageBottomCenter: BRAND_ASSETS.images.engineerInspection,
   terrainImageRight: BRAND_ASSETS.images.industrialMicrogrid,
   labKicker: 'Interactive 3D System Visualizer',
-  labHeading: 'Inspect Our 3D Solar Array & Storage Architecture',
+  labHeading: 'Inspect Solar Array & Storage Architecture',
   labSubtext:
-    'Drag to orbit, adjust the Skardu sun angle, and switch between 5 kW, 15 kW, and 50 kW configurations.',
-  reviewsHeading: 'The Words of Our Clients!',
+    'Explore solar tilt angles, hybrid battery banks, and calculate optimal capacities for commercial or residential sites.',
+  reviewsHeading: 'Key Projects & Trusted Institutional Clients',
   reviewsSubtext:
-    '5.0★ rated on Google Maps across Skardu & Gilgit-Baltistan — click any review card to open Pak Macron Engineering Services on Google Maps.',
-  servicesPageTitle: 'Complete Engineering Execution from Roof Survey to Maintenance',
+    'Over 3.5 Megawatts completed across HBL Microfinance Bank (200+ branches), Joint Staff HQ, PAF Base Qadri, Embassy of Korea, and healthcare & education leaders.',
+  servicesPageTitle: 'Solar Power, Electrical Maintenance & Turnkey Engineering',
   servicesPageSubtext:
-    'Whether powering a home in Tufail Colony, a boutique lodge on College Road, or an industrial cold storage plant in Kachura, every project is engineered for Baltistan’s climate.',
+    'With 8+ years of experience and over 3.5 MW installed across Pakistan, Pak Macron Engineering Services Pvt. Ltd. handles projects of every scale with precision and responsive after-sales support.',
   services: SERVICES,
-  equipmentPageTitle: 'Solar Equipment & Component Catalog',
+  equipmentPageTitle: 'Solar Panels, Inverters, Storage & Protection Equipment',
   equipmentPageSubtext:
-    'Select inverters, N-Type TOPCon modules, LiFePO4 batteries, or protection kits to build your order quote or dispatch directly via WhatsApp.',
+    'Browse Tier-1 photovoltaic modules, hybrid/on-grid inverters, lithium storage, and protection hardware—request an engineering quote or coordinate directly via WhatsApp.',
   calculatorsPageTitle: 'Load Sizing, Bill Offset & Battery Autonomy Calculators',
   calculatorsPageSubtext:
-    'Every key press and slider adjustment provides crisp acoustic feedback while computing high-altitude photovoltaic performance tailored for Skardu’s elevation and seasonal sun hours.',
-  projectsPageTitle: 'Completed Solar PV & Microgrid Installations',
+    'Estimate solar array size, panel count, and storage backup requirements with tactile acoustic feedback before requesting an official site survey.',
+  projectsPageTitle: '3.5+ Megawatts Completed Across Pakistan',
   projectsPageSubtext:
-    'From residential hybrid rooftops in Tufail Colony to cold storage microgrids in Kachura and diagnostic clinics in Shigar.',
+    'From 331 kW & 180 kW hybrid systems at PAF Base Qadri Skardu and 250 kW on-grid at the Embassy of Korea Islamabad to 200+ HBL Microfinance Bank branches nationwide.',
   pageExtras: DEFAULT_PAGE_EXTRAS,
   demoAdminEmail: 'admin@pakmacron.pk',
   demoAdminPassword: 'PakMacron@2026',

@@ -140,11 +140,14 @@ service cloud.firestore {
 
     function isValidQuickLead(data, docId) {
       return data.keys().hasAll(['id', 'fullName', 'email', 'interest', 'ownerId', 'createdAt'])
-      && data.keys().hasOnly(['id', 'fullName', 'email', 'interest', 'ownerId', 'createdAt'])
+      && data.keys().hasOnly(['id', 'fullName', 'email', 'interest', 'phone', 'company', 'message', 'ownerId', 'createdAt'])
       && isValidId(data.id) && data.id == docId
       && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100
       && data.email is string && data.email.size() >= 5 && data.email.size() <= 120
       && data.interest is string && data.interest.size() <= 80
+      && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+      && (!('company' in data) || (data.company is string && data.company.size() <= 100))
+      && (!('message' in data) || (data.message is string && data.message.size() <= 600))
       && isValidId(data.ownerId)
       && data.createdAt is timestamp;
     }

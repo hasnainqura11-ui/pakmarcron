@@ -190,9 +190,11 @@ export function AdminPortalPage() {
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [autoSaveState, setAutoSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
 
-  // Demo Login form state
-  const [loginEmail, setLoginEmail] = useState(demoCredentials.email);
-  const [loginPassword, setLoginPassword] = useState(demoCredentials.password);
+  // Admin Login form state (never pre-fill credentials in client state)
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
+  const [showSettingsPassword, setShowSettingsPassword] = useState(false);
 
   // Editable CMS draft state synced with live siteContent + debounced Auto-Save
   const [cmsDraft, setCmsDraft] = useState<SiteContentConfig>(() => siteContent);
@@ -307,7 +309,7 @@ export function AdminPortalPage() {
     } else {
       soundEngine.playToggleClick(false);
       notifyError(
-        `Invalid credentials. Default is ${demoCredentials.email} / ${demoCredentials.password}.`
+        'Invalid admin email or password. Please verify your credentials or sign in with Google.'
       );
     }
   };
@@ -726,16 +728,14 @@ export function AdminPortalPage() {
             </div>
 
             <div className="space-y-3">
-              <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-2 text-xs">
+              <div className="rounded-2xl bg-white/5 border border-white/10 p-4 space-y-1.5 text-xs">
                 <p className="font-semibold text-[#F0AC00] flex items-center gap-1.5">
                   <KeyRound className="w-3.5 h-3.5" />
-                  Admin Access Credentials
+                  Authorized Access Only
                 </p>
-                <p className="text-slate-300 font-mono">
-                  Email: <span className="text-white">{demoCredentials.email}</span>
-                </p>
-                <p className="text-slate-300 font-mono">
-                  Password: <span className="text-white">{demoCredentials.password}</span>
+                <p className="text-slate-300 leading-relaxed">
+                  Sign in with your verified Pak Macron administrator email & password or authorized
+                  Google account.
                 </p>
               </div>
 
@@ -782,6 +782,8 @@ export function AdminPortalPage() {
                     <input
                       type="email"
                       required
+                      autoComplete="username"
+                      placeholder="admin@pakmacron.com"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900"
@@ -791,13 +793,25 @@ export function AdminPortalPage() {
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Password
                     </label>
-                    <input
-                      type="password"
-                      required
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showLoginPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        placeholder="Enter admin password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-white pl-3.5 pr-10 py-2.5 text-sm text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPassword((prev) => !prev)}
+                        aria-label={showLoginPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                      >
+                        {showLoginPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
                   </div>
                   <button
                     type="submit"
@@ -3666,13 +3680,23 @@ export function AdminPortalPage() {
                       placeholder="Admin Email"
                       className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
                     />
-                    <input
-                      type="text"
-                      value={newDemoPassword}
-                      onChange={(e) => setNewDemoPassword(e.target.value)}
-                      placeholder="Admin Password"
-                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs font-mono"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showSettingsPassword ? 'text' : 'password'}
+                        value={newDemoPassword}
+                        onChange={(e) => setNewDemoPassword(e.target.value)}
+                        placeholder="Admin Password"
+                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-3 pr-9 py-2 text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSettingsPassword((prev) => !prev)}
+                        aria-label={showSettingsPassword ? 'Hide password' : 'Show password'}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                      >
+                        {showSettingsPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
                   </div>
                   <button
                     type="button"

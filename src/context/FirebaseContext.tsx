@@ -501,10 +501,19 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         cloudSiteContent.companyName !== 'Pak Macron Engineering Pvt Ltd');
     const effectiveCloud = cloudSynced ? cloudSiteContent : null;
 
-    const mergedPageExtras = {
+    const rawMergedExtras = {
       ...DEFAULT_PAGE_EXTRAS,
       ...(effectiveCloud?.pageExtras || {}),
       ...(localCmsOverride?.pageExtras || {}),
+    };
+    const mergedPageExtras = {
+      ...rawMergedExtras,
+      agentGreeting: rawMergedExtras.agentGreeting?.includes('mein khush aamdeed')
+        ? DEFAULT_PAGE_EXTRAS.agentGreeting
+        : rawMergedExtras.agentGreeting,
+      agentTrainingPrompt: rawMergedExtras.agentTrainingPrompt?.includes('Always reply in polite Roman Urdu')
+        ? DEFAULT_PAGE_EXTRAS.agentTrainingPrompt
+        : rawMergedExtras.agentTrainingPrompt,
     };
     return {
       ...DEFAULT_SITE_CONTENT,

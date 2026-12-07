@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { handleAgentChat } from './src/server/agentChatHandler';
@@ -22,7 +23,10 @@ async function startServer() {
     res.status(result.status).json(result.data);
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  const isRunningSourceTs = path.basename(__filename) === 'server.ts';
+  const useViteDevMiddleware = isRunningSourceTs && process.env.NODE_ENV !== 'production';
+
+  if (useViteDevMiddleware) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -31,9 +35,18 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
+    const distIndex = path.join(distDir, 'index.html');
+    if (!fs.existsSync(distIndex)) {
+      const { build } = await import('vite');
+      await build();
+    }
     app.use(express.static(distDir));
-    app.get('/{*splat}', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/api/')) {
+        res.status(404).json({ error: 'API route not found' });
+        return;
+      }
+      res.sendFile(distIndex);
     });
   }
 

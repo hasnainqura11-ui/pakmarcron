@@ -312,6 +312,28 @@ export function AdminPortalPage() {
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    setErrorBanner('');
+    setStatusBanner('');
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('auth/unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        notifyError(
+          `Domain "${host}" is not authorized for Google Sign-In yet. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains, or sign in with your Admin Email & Password above.`
+        );
+      } else if (msg.includes('auth/popup-blocked')) {
+        notifyError(
+          'Sign-in popup was blocked by the browser. Please allow popups for this site and try again.'
+        );
+      } else if (!msg.includes('auth/popup-closed-by-user')) {
+        notifyError(err);
+      }
+    }
+  };
+
   const handleUploadWithKey = async (
     file: File,
     fieldKey: string,
@@ -795,7 +817,7 @@ export function AdminPortalPage() {
 
                 <button
                   type="button"
-                  onClick={() => void signInWithGoogle()}
+                  onClick={() => void handleGoogleSignIn()}
                   className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold transition-colors cursor-pointer"
                 >
                   <LogIn className="w-4 h-4" />

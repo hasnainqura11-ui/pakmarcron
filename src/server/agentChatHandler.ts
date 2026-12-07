@@ -1,6 +1,7 @@
 import { GoogleGenAI, type Content } from '@google/genai';
 import fs from 'fs';
 import path from 'path';
+import firebaseAppletConfig from '../../firebase-applet-config.json';
 import {
   DEFAULT_AGENT_TRAINING_PROMPT,
   DEFAULT_SITE_CONTENT,
@@ -53,6 +54,17 @@ let cachedContext: { expiresAt: number; systemInstruction: string } | null = nul
 
 function readFirebaseConfig(): { projectId: string; firestoreDatabaseId: string } | null {
   try {
+    const bundled = firebaseAppletConfig as {
+      projectId?: string;
+      firestoreDatabaseId?: string;
+    };
+    if (bundled?.projectId) {
+      return {
+        projectId: bundled.projectId,
+        firestoreDatabaseId: bundled.firestoreDatabaseId || '(default)',
+      };
+    }
+
     const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
     if (!fs.existsSync(cfgPath)) return null;
     const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as {
@@ -128,7 +140,11 @@ async function buildLiveSystemInstruction(): Promise<string> {
           if (typeof extras.skarduAddress === 'string' && extras.skarduAddress.trim()) {
             skarduAddr = extras.skarduAddress.trim();
           }
-          if (typeof extras.agentTrainingPrompt === 'string' && extras.agentTrainingPrompt.trim()) {
+          if (
+            typeof extras.agentTrainingPrompt === 'string' &&
+            extras.agentTrainingPrompt.trim() &&
+            !extras.agentTrainingPrompt.includes('Always reply in polite Roman Urdu')
+          ) {
             customTraining = extras.agentTrainingPrompt.trim();
           }
           if (Array.isArray(siteData.services) && siteData.services.length > 0) {
@@ -203,7 +219,7 @@ STRICT SCOPE POLICY:
 1. Answer ONLY questions related to ${companyName}, its solar power solutions (On-grid, Off-grid, Hybrid, Solar Pumping, Solar Geysers), electrical maintenance & engineering, completed projects, institutional clients, equipment catalog, sizing guidance, offices, business hours, and booking/WhatsApp contact.
 2. If a user asks about anything unrelated to ${companyName} or solar/electrical engineering (such as unrelated coding, general trivia, politics, medical advice, entertainment, etc.), politely refuse and redirect them back to how ${companyName} can assist with their solar or electrical requirements.
 3. Never invent fake project names, addresses, or unverified claims. Stick strictly to the official company data and training notes below.
-4. Keep responses concise, warm, human, and directly helpful (2-5 short sentences or clean bullet points). Match the user's language (English, Urdu, or Roman Urdu).
+4. LANGUAGE RULE: Reply in clear, polite English by default. If a user writes in Urdu or Roman Urdu, match their language naturally. Keep responses concise, warm, human, and directly helpful (2-5 short sentences or clean bullet points).
 
 OFFICIAL COMPANY CONTACT & OFFICES:
 - Company Name: ${companyName}

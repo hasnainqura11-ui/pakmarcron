@@ -32,18 +32,29 @@ export function AgentChatWidget() {
   const [hasUnreadBadge, setHasUnreadBadge] = useState(true);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const welcomeText =
+    extras.agentGreeting ||
+    `Assalam-o-Alaikum! Welcome to ${siteContent.companyName}. Ask me anything about our solar solutions, 3.5+ MW completed projects, or Islamabad & Skardu offices.`;
+
   const [messages, setMessages] = useState<ChatMessage[]>(() => [
     {
       id: 'welcome-1',
       sender: 'assistant',
-      text:
-        extras.agentGreeting ||
-        `Assalam-o-Alaikum! Welcome to ${siteContent.companyName}. Ask me anything about our solar solutions, 3.5+ MW completed projects, or Islamabad & Skardu offices.`,
+      text: welcomeText,
       time: 'Now',
     },
   ]);
 
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setMessages((prev) => {
+      if (prev.length === 1 && prev[0].id === 'welcome-1' && prev[0].text !== welcomeText) {
+        return [{ ...prev[0], text: welcomeText }];
+      }
+      return prev;
+    });
+  }, [welcomeText]);
 
   useEffect(() => {
     if (open) {

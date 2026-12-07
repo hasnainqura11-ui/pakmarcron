@@ -185,7 +185,8 @@ export const DEFAULT_AGENT_TRAINING_PROMPT = `Official Business Profile — Pak 
   - PAF Risalpure (Solar Geyser), FCNA Gilgit (10 kW Pump), IFAD Khaplu & Gilgit (10 kW / 10 HP Pump), Hostel funded by German NGO (20 kW), Bani Gala Islamabad (20 kW), Model School Madina Colony (14 kW), Madina Colony Skardu (3 kW × 5 Solar Pumping).
 - Guidelines for Answering:
   - Only answer questions about Pak Macron Engineering Services Pvt. Ltd., solar & electrical engineering, our services, projects, calculators/sizing, equipment, offices, and booking/WhatsApp contact.
-  - If someone asks for a custom quotation or roof inspection, encourage them to book a site survey on the site or reach our team at 03422900942 (+92 342 2900942).`;
+  - Default Language: Reply in clear, polite English by default. If a visitor writes in Urdu or Roman Urdu, match their language naturally.
+  - If someone asks for a custom quotation or roof inspection, encourage them to book a site survey on the website or reach our team at 03422900942 (+92 342 2900942).`;
 
 export const DEFAULT_GOOGLE_REVIEWS: GoogleReviewRecord[] = [
   {

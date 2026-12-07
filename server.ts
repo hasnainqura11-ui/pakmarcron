@@ -34,16 +34,40 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(__dirname, 'dist');
+    const distDir = path2SafeResolve(__dirname, 'dist');
     const distIndex = path.join(distDir, 'index.html');
+    let pendingBuild: Promise<void> | null = null;
+
     if (!fs.existsSync(distIndex)) {
-      const { build } = await import('vite');
-      await build();
+      pendingBuild = (async () => {
+        const { build } = await import('vite');
+        await build();
+      })();
     }
+
+    app.use(async (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      if (pendingBuild) {
+        try {
+          await pendingBuild;
+        } finally {
+          pendingBuild = null;
+        }
+      }
+      next();
+    });
+
     app.use(express.static(distDir));
     app.get('*', (req, res) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'API route not found' });
+        return;
+      }
+      if (!fs.existsSync(distIndex)) {
+        res.status(503).send('Application build is still preparing. Please refresh in a moment.');
         return;
       }
       res.sendFile(distIndex);
@@ -53,6 +77,10 @@ async function startServer() {
   app.listen(port, '0.0.0.0', () => {
     console.log(`Pak Macron server running on http://0.0.0.0:${port}`);
   });
+}
+
+function path2SafeResolve(base: string, segment: string): string {
+  return path.resolve(base, segment);
 }
 
 void startServer();

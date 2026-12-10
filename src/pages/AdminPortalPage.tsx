@@ -4,6 +4,8 @@ import {
   ArrowLeft,
   Briefcase,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   CloudUpload,
   Database,
   Download,
@@ -26,6 +28,7 @@ import {
   Package,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   ShieldAlert,
   Sparkles,
@@ -33,6 +36,8 @@ import {
   Sun,
   Trash2,
   Upload,
+  UserCheck,
+  UserPlus,
   X,
 } from 'lucide-react';
 import {
@@ -96,6 +101,9 @@ function ImageFieldControl({
   onUpload: (file: File) => Promise<void>;
   uploading?: boolean;
 }) {
+  const isMediaRef = value?.startsWith('#media:');
+  const isPreset = PRESET_IMAGES.some((p) => p.url === value);
+
   return (
     <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-3 space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -120,23 +128,34 @@ function ImageFieldControl({
         </label>
       </div>
       <div className="flex items-center gap-3">
-        <div className="w-16 h-12 rounded-lg overflow-hidden bg-slate-200 dark:bg-slate-700 shrink-0">
+        <div className="w-16 h-12 rounded-lg overflow-hidden bg-slate-200 dark:bg-slate-700 shrink-0 border border-slate-200 dark:border-slate-600">
           <SmartImage src={value} alt={label} className="w-full h-full object-cover" />
         </div>
-        <select
-          value={PRESET_IMAGES.some((p) => p.url === value) ? value : ''}
-          onChange={(e) => {
-            if (e.target.value) onChange(e.target.value);
-          }}
-          className="flex-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 px-2.5 py-1.5 text-[11px]"
-        >
-          <option value="">Custom / Uploaded Image</option>
-          {PRESET_IMAGES.map((p) => (
-            <option key={p.url} value={p.url}>
-              Preset: {p.label}
+        <div className="flex-1 min-w-0 space-y-1.5">
+          <select
+            value={isPreset ? value : ''}
+            onChange={(e) => {
+              if (e.target.value) onChange(e.target.value);
+            }}
+            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 px-2.5 py-1 text-[11px]"
+          >
+            <option value="">
+              {isMediaRef ? 'Uploaded Photo Saved' : 'Custom URL / Uploaded Image'}
             </option>
-          ))}
-        </select>
+            {PRESET_IMAGES.map((p) => (
+              <option key={p.url} value={p.url}>
+                Preset: {p.label}
+              </option>
+            ))}
+          </select>
+          <input
+            type="text"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder="Or paste https://... image URL"
+            className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 px-2.5 py-1 text-[10px] font-mono truncate"
+          />
+        </div>
       </div>
     </div>
   );
@@ -147,6 +166,8 @@ export function AdminPortalPage() {
     user,
     authReady,
     isAdmin,
+    isSuperAdmin,
+    hasLocalDrafts,
     demoAuthenticated,
     demoCredentials,
     siteContent,
@@ -157,11 +178,15 @@ export function AdminPortalPage() {
     bookings,
     quotes,
     backupLogs,
+    adminEmails,
     signInWithGoogle,
     signOutUser,
     signInDemoAdmin,
     signOutDemoAdmin,
     updateDemoCredentials,
+    addAdminEmail,
+    removeAdminEmail,
+    syncLocalDraftsToCloud,
     updateSiteContent,
     deleteQuickLead,
     updateBookingStatus,
@@ -188,7 +213,9 @@ export function AdminPortalPage() {
   const [errorBanner, setErrorBanner] = useState<string>('');
   const [busy, setBusy] = useState<boolean>(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
-  const [autoSaveState, setAutoSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [autoSaveState, setAutoSaveState] = useState<
+    'idle' | 'saving' | 'saved-cloud' | 'saved-local'
+  >('idle');
 
   // Admin Login form state (never pre-fill credentials in client state)
   const [loginEmail, setLoginEmail] = useState('');
@@ -196,50 +223,83 @@ export function AdminPortalPage() {
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showSettingsPassword, setShowSettingsPassword] = useState(false);
 
-  // Editable CMS draft state synced with live siteContent + debounced Auto-Save
+  // Client Google Email allowlist form state
+  const [clientEmailInput, setClientEmailInput] = useState('');
+  const [clientLabelInput, setClientLabelInput] = useState('Client Admin');
+
+  // Editable CMS draft state synced with live siteContent + race-free debounced Auto-Save
   const [cmsDraft, setCmsDraft] = useState<SiteContentConfig>(() => siteContent);
   const [cmsDirty, setCmsDirty] = useState(false);
+  const cmsVersionRef = useRef(0);
+  const latestCmsDraftRef = useRef<SiteContentConfig>(siteContent);
 
   useEffect(() => {
     if (!cmsDirty) {
       setCmsDraft(siteContent);
+      latestCmsDraftRef.current = siteContent;
     }
   }, [siteContent, cmsDirty]);
 
   const activeCms = cmsDirty ? cmsDraft : siteContent;
 
+  const persistCmsSnapshot = useCallback(
+    async (snapshot: SiteContentConfig, targetVersion: number) => {
+      setAutoSaveState('saving');
+      try {
+        const mode = await updateSiteContent(snapshot);
+        if (cmsVersionRef.current === targetVersion) {
+          setCmsDirty(false);
+          setAutoSaveState(mode === 'cloud' ? 'saved-cloud' : 'saved-local');
+        }
+        return mode;
+      } catch (err) {
+        if (cmsVersionRef.current === targetVersion) {
+          setAutoSaveState('idle');
+        }
+        throw err;
+      }
+    },
+    [updateSiteContent]
+  );
+
   const patchCms = useCallback(
-    (updater: (prev: SiteContentConfig) => SiteContentConfig) => {
+    (updater: (prev: SiteContentConfig) => SiteContentConfig, immediateSave = false) => {
+      const nextVersion = cmsVersionRef.current + 1;
+      cmsVersionRef.current = nextVersion;
+      const base = latestCmsDraftRef.current;
+      const updated = updater({
+        ...base,
+        pageExtras: {
+          ...base.pageExtras,
+          profileSyncedPdf: true,
+        },
+      });
+      latestCmsDraftRef.current = updated;
+      setCmsDraft(updated);
       setCmsDirty(true);
       setAutoSaveState('saving');
-      setCmsDraft((prev) =>
-        updater({
-          ...prev,
-          pageExtras: {
-            ...prev.pageExtras,
-            profileSyncedPdf: true,
-          },
-        })
-      );
+
+      if (immediateSave) {
+        void persistCmsSnapshot(updated, nextVersion).catch((err) => {
+          setErrorBanner(err instanceof Error ? err.message : String(err));
+        });
+      }
     },
-    []
+    [persistCmsSnapshot]
   );
 
   useEffect(() => {
     if (!cmsDirty) return;
+    const targetVersion = cmsVersionRef.current;
+    const snapshot = cmsDraft;
     setAutoSaveState('saving');
-    const timer = window.setTimeout(async () => {
-      try {
-        await updateSiteContent(cmsDraft);
-        setCmsDirty(false);
-        setAutoSaveState('saved');
-      } catch (err) {
-        setAutoSaveState('idle');
+    const timer = window.setTimeout(() => {
+      void persistCmsSnapshot(snapshot, targetVersion).catch((err) => {
         setErrorBanner(err instanceof Error ? err.message : String(err));
-      }
+      });
     }, 850);
     return () => window.clearTimeout(timer);
-  }, [cmsDirty, cmsDraft, updateSiteContent]);
+  }, [cmsDirty, cmsDraft, persistCmsSnapshot]);
 
   // Demo credentials update fields
   const [newDemoEmail, setNewDemoEmail] = useState(demoCredentials.email);
@@ -305,7 +365,11 @@ export function AdminPortalPage() {
     const ok = signInDemoAdmin(loginEmail, loginPassword);
     if (ok) {
       soundEngine.playSuccessChime();
-      notify('Entered Admin Dashboard.');
+      notify(
+        isAdmin
+          ? 'Entered Admin Dashboard (Cloud Database connected).'
+          : 'Entered Admin Dashboard in Local Browser Preview mode. Sign in with Google at the top bar to publish changes to live visitors.'
+      );
     } else {
       soundEngine.playToggleClick(false);
       notifyError(
@@ -318,7 +382,11 @@ export function AdminPortalPage() {
     setErrorBanner('');
     setStatusBanner('');
     try {
-      await signInWithGoogle();
+      const signedUser = await signInWithGoogle();
+      if (signedUser) {
+        soundEngine.playSuccessChime();
+        notify(`Signed in with Google (${signedUser.email || 'verified'}).`);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('auth/unauthorized-domain')) {
@@ -336,6 +404,52 @@ export function AdminPortalPage() {
     }
   };
 
+  const handleSyncLocalToCloud = async () => {
+    setBusy(true);
+    try {
+      const { syncedItems } = await syncLocalDraftsToCloud();
+      soundEngine.playSuccessChime();
+      notify(
+        syncedItems > 0
+          ? `Pushed ${syncedItems} local preview change(s) to Live Cloud Firestore.`
+          : 'All local edits are now synced with Live Cloud Firestore.'
+      );
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleAuthorizeClientEmail = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!clientEmailInput.trim()) return;
+    setBusy(true);
+    try {
+      await addAdminEmail(clientEmailInput, clientLabelInput);
+      soundEngine.playSuccessChime();
+      notify(`Authorized "${clientEmailInput.trim().toLowerCase()}" for Live Cloud Admin access.`);
+      setClientEmailInput('');
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRevokeClientEmail = async (emailToRevoke: string) => {
+    setBusy(true);
+    try {
+      await removeAdminEmail(emailToRevoke);
+      soundEngine.playToggleClick(false);
+      notify(`Removed Cloud Admin access for "${emailToRevoke}".`);
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleUploadWithKey = async (
     file: File,
     fieldKey: string,
@@ -347,7 +461,13 @@ export function AdminPortalPage() {
       const result = await uploadImageAsset(file, file.name);
       soundEngine.playSuccessChime();
       applyUrl(result.imageRef);
-      notify('Photo uploaded and saved.');
+      if (result.storageMode === 'local-preview') {
+        notify(
+          'Photo uploaded to local browser storage (saved for preview here — click "Connect Live Cloud" at the top to publish permanently).'
+        );
+      } else {
+        notify('Photo uploaded and saved to Live Cloud Database.');
+      }
     } catch (err) {
       notifyError(err);
     } finally {
@@ -366,15 +486,21 @@ export function AdminPortalPage() {
     setUploadingField('proj-gallery');
     setErrorBanner('');
     const uploadedRefs: string[] = [];
+    let lastMode: 'storage' | 'firestore-media' | 'local-preview' = 'local-preview';
     try {
       for (let i = 0; i < list.length; i++) {
         setBulkUploadProgress(`Uploading ${i + 1} / ${list.length}...`);
         const res = await uploadImageAsset(list[i], list[i].name);
         uploadedRefs.push(res.imageRef);
+        lastMode = res.storageMode;
       }
       setPrGallery((prev) => [...prev, ...uploadedRefs].slice(0, 20));
       soundEngine.playSuccessChime();
-      notify(`Added ${uploadedRefs.length} photo(s) to project gallery.`);
+      notify(
+        lastMode === 'local-preview'
+          ? `Added ${uploadedRefs.length} photo(s) locally. Click Save/Update Project below to keep them.`
+          : `Uploaded ${uploadedRefs.length} photo(s) to Cloud. Click Save/Update Project below to attach them.`
+      );
     } catch (err) {
       notifyError(err);
     } finally {
@@ -386,11 +512,16 @@ export function AdminPortalPage() {
   const handleSaveCmsNow = async () => {
     setBusy(true);
     try {
-      await updateSiteContent(activeCms);
-      setCmsDirty(false);
-      setAutoSaveState('saved');
+      const targetVersion = cmsVersionRef.current + 1;
+      cmsVersionRef.current = targetVersion;
+      latestCmsDraftRef.current = activeCms;
+      const mode = await persistCmsSnapshot(activeCms, targetVersion);
       soundEngine.playSuccessChime();
-      notify('All website pages & content saved.');
+      notify(
+        mode === 'cloud'
+          ? 'All website pages & photos saved permanently to Live Cloud Database.'
+          : 'Saved changes locally in this browser. Sign in with Google to save to Live Cloud Database.'
+      );
     } catch (err) {
       notifyError(err);
     } finally {
@@ -431,7 +562,7 @@ export function AdminPortalPage() {
     setBusy(true);
     try {
       const id = editingEqId || `eq-${Date.now()}`;
-      await upsertEquipment({
+      const mode = await upsertEquipment({
         id,
         name: eqName,
         category: eqCategory,
@@ -445,7 +576,15 @@ export function AdminPortalPage() {
         inStock: true,
       });
       soundEngine.playSuccessChime();
-      notify(editingEqId ? `Updated "${eqName}".` : `Added "${eqName}" to Equipment catalog.`);
+      notify(
+        mode === 'cloud'
+          ? editingEqId
+            ? `Updated "${eqName}" in Live Cloud Database.`
+            : `Added "${eqName}" to Live Cloud Equipment catalog.`
+          : editingEqId
+            ? `Updated "${eqName}" in local browser preview.`
+            : `Added "${eqName}" in local browser preview.`
+      );
       resetEquipmentForm();
     } catch (err) {
       notifyError(err);
@@ -501,7 +640,7 @@ export function AdminPortalPage() {
     setBusy(true);
     try {
       const id = editingProjId || `proj-${Date.now()}`;
-      await upsertProject({
+      const mode = await upsertProject({
         id,
         title: prTitle,
         location: prLocation,
@@ -521,7 +660,15 @@ export function AdminPortalPage() {
         clientReviewRating: prReviewQuote.trim() ? Number(prReviewRating) || 5 : 0,
       });
       soundEngine.playSuccessChime();
-      notify(editingProjId ? `Updated project "${prTitle}".` : `Saved new project "${prTitle}".`);
+      notify(
+        mode === 'cloud'
+          ? editingProjId
+            ? `Updated project "${prTitle}" in Live Cloud Database.`
+            : `Saved project "${prTitle}" to Live Cloud Database.`
+          : editingProjId
+            ? `Updated project "${prTitle}" locally in browser preview.`
+            : `Saved project "${prTitle}" locally in browser preview.`
+      );
       resetProjectForm();
     } catch (err) {
       notifyError(err);
@@ -557,7 +704,7 @@ export function AdminPortalPage() {
     setBusy(true);
     try {
       const id = editingReviewId || `rev-${Date.now()}`;
-      await upsertReview({
+      const mode = await upsertReview({
         id,
         name: rvName,
         location: rvLocation,
@@ -569,9 +716,13 @@ export function AdminPortalPage() {
       });
       soundEngine.playSuccessChime();
       notify(
-        editingReviewId
-          ? `Updated review by "${rvName}".`
-          : `Added review by "${rvName}".`
+        mode === 'cloud'
+          ? editingReviewId
+            ? `Updated review by "${rvName}" in Live Cloud Database.`
+            : `Added review by "${rvName}" to Live Cloud Database.`
+          : editingReviewId
+            ? `Updated review by "${rvName}" locally in browser preview.`
+            : `Added review by "${rvName}" locally in browser preview.`
       );
       resetReviewForm();
     } catch (err) {
@@ -765,13 +916,45 @@ export function AdminPortalPage() {
               <p className="text-sm text-slate-500">Initializing workspace...</p>
             ) : (
               <>
+                {user && !isAdmin && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                    <span>
+                      Signed in as <strong>{user.email}</strong>, which is not authorized for Live Cloud Admin yet. Ask the owner to authorize this Gmail inside <strong>Backup &amp; Access</strong>, or switch to the owner Google account.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void signOutUser()}
+                      className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      Switch Google Account
+                    </button>
+                  </div>
+                )}
+
                 <div>
                   <h2 className="text-xl font-display font-bold text-slate-900">
                     Sign In to Admin Workspace
                   </h2>
                   <p className="text-xs text-slate-500 mt-1">
-                    Enter your admin email & password or sign in directly with Google.
+                    Use <strong>Google Sign-In</strong> to publish edits directly to the Live Cloud database, or sign in with Email &amp; Password for Local Browser Preview.
                   </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleGoogleSignIn()}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
+                >
+                  <LogIn className="w-4 h-4" />
+                  Sign in with Google (Live Cloud Database)
+                </button>
+
+                <div className="relative flex items-center py-1">
+                  <div className="flex-grow border-t border-slate-300" />
+                  <span className="px-3 text-[11px] font-medium text-slate-400">
+                    OR EMAIL &amp; PASSWORD (LOCAL PREVIEW)
+                  </span>
+                  <div className="flex-grow border-t border-slate-300" />
                 </div>
 
                 <form onSubmit={handleDemoLogin} className="space-y-3.5">
@@ -783,7 +966,7 @@ export function AdminPortalPage() {
                       type="email"
                       required
                       autoComplete="username"
-                      placeholder="admin@pakmacron.com"
+                      placeholder="admin@pakmacron.pk"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900"
@@ -820,23 +1003,6 @@ export function AdminPortalPage() {
                     Enter Admin Dashboard
                   </button>
                 </form>
-
-                <div className="relative flex items-center py-1">
-                  <div className="flex-grow border-t border-slate-300" />
-                  <span className="px-3 text-[11px] font-medium text-slate-400">
-                    OR GOOGLE ADMIN SIGN-IN
-                  </span>
-                  <div className="flex-grow border-t border-slate-300" />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handleGoogleSignIn()}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold transition-colors cursor-pointer"
-                >
-                  <LogIn className="w-4 h-4" />
-                  Sign in with Google
-                </button>
               </>
             )}
           </div>
@@ -991,11 +1157,17 @@ export function AdminPortalPage() {
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold ${
                       autoSaveState === 'saving'
                         ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
-                        : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
+                        : autoSaveState === 'saved-cloud'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-200'
+                          : 'bg-sky-100 text-sky-800 dark:bg-sky-900/50 dark:text-sky-200'
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    {autoSaveState === 'saving' ? 'Auto-saving...' : 'Auto-saved'}
+                    {autoSaveState === 'saving'
+                      ? 'Saving...'
+                      : autoSaveState === 'saved-cloud'
+                        ? 'Saved to Cloud'
+                        : 'Saved Locally'}
                   </span>
                 )}
 
@@ -1021,35 +1193,103 @@ export function AdminPortalPage() {
               </div>
             </div>
 
-            {statusBanner && (
-              <div className="rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-4 py-3 text-xs font-medium text-emerald-900 dark:text-emerald-200 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>{statusBanner}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setStatusBanner('')}
-                  className="text-emerald-700 dark:text-emerald-300 hover:opacity-75"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+            {/* Persistent Cloud vs Local Database Connection Bar */}
+            {isAdmin ? (
+              <div className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs text-emerald-950 dark:text-emerald-200">
+                  <Cloud className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    <strong>Live Cloud Database Connected</strong> · Signed in as{' '}
+                    <span className="font-mono">{user?.email}</span>. Every photo and text update saves permanently for all website visitors.
+                  </span>
+                </div>
+                {hasLocalDrafts && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleSyncLocalToCloud()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Push Local Drafts to Live Cloud
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-100">
+                  <CloudOff className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    {user ? (
+                      <>
+                        Signed in as <strong className="font-mono">{user.email}</strong> (not authorized for Live Cloud writes yet). Edits right now stay in <strong>Local Browser Preview</strong> only.
+                      </>
+                    ) : (
+                      <>
+                        <strong>Local Browser Preview Mode</strong> · Email &amp; password edits only stay in this browser. Connect an authorized Google Admin account to save live for all visitors.
+                      </>
+                    )}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {user ? (
+                    <button
+                      type="button"
+                      onClick={() => void signOutUser()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-900 hover:bg-black text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      Switch Google Account
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleGoogleSignIn()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                    >
+                      <LogIn className="w-3.5 h-3.5" />
+                      Connect Live Cloud (Google)
+                    </button>
+                  )}
+                </div>
               </div>
             )}
 
-            {errorBanner && (
-              <div className="rounded-2xl bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 px-4 py-3 text-xs font-medium text-red-900 dark:text-red-200 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <ShieldAlert className="w-4 h-4 text-red-600 shrink-0" />
-                  <span>{errorBanner}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setErrorBanner('')}
-                  className="text-red-700 dark:text-red-300 hover:opacity-75"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+            {/* Floating top-right toast so status/errors remain visible while scrolled down */}
+            {(statusBanner || errorBanner) && (
+              <div className="fixed top-4 right-4 z-50 max-w-sm space-y-2">
+                {statusBanner && (
+                  <div className="rounded-2xl bg-emerald-600 text-white shadow-xl px-4 py-3 text-xs font-semibold flex items-start justify-between gap-2.5">
+                    <span className="flex items-start gap-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{statusBanner}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setStatusBanner('')}
+                      aria-label="Close notification"
+                      className="opacity-80 hover:opacity-100"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+                {errorBanner && (
+                  <div className="rounded-2xl bg-red-600 text-white shadow-xl px-4 py-3 text-xs font-semibold flex items-start justify-between gap-2.5">
+                    <span className="flex items-start gap-2">
+                      <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>{errorBanner}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setErrorBanner('')}
+                      aria-label="Close error"
+                      className="opacity-80 hover:opacity-100"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1411,7 +1651,7 @@ export function AdminPortalPage() {
                         onChange={(url) => patchCms((p) => ({ ...p, heroBgImage: url }))}
                         onUpload={(file) =>
                           handleUploadWithKey(file, 'hero-bg', (url) =>
-                            patchCms((p) => ({ ...p, heroBgImage: url }))
+                            patchCms((p) => ({ ...p, heroBgImage: url }), true)
                           )
                         }
                       />
@@ -1465,7 +1705,7 @@ export function AdminPortalPage() {
                                     const next = [...p.heroOrbits];
                                     next[idx] = { ...next[idx], image: url };
                                     return { ...p, heroOrbits: next };
-                                  })
+                                  }, true)
                                 )
                               }
                             />
@@ -1581,7 +1821,7 @@ export function AdminPortalPage() {
                                     const next = [...p.packages];
                                     next[idx] = { ...next[idx], image: url };
                                     return { ...p, packages: next };
-                                  })
+                                  }, true)
                                 )
                               }
                             />
@@ -1682,7 +1922,7 @@ export function AdminPortalPage() {
                                     const next = [...p.facilities];
                                     next[idx] = { ...next[idx], image: url };
                                     return { ...p, facilities: next };
-                                  })
+                                  }, true)
                                 )
                               }
                             />
@@ -1744,7 +1984,7 @@ export function AdminPortalPage() {
                           onChange={(url) => patchCms((p) => ({ ...p, terrainImageLeft: url }))}
                           onUpload={(f) =>
                             handleUploadWithKey(f, 't-left', (url) =>
-                              patchCms((p) => ({ ...p, terrainImageLeft: url }))
+                              patchCms((p) => ({ ...p, terrainImageLeft: url }), true)
                             )
                           }
                         />
@@ -1757,7 +1997,7 @@ export function AdminPortalPage() {
                           }
                           onUpload={(f) =>
                             handleUploadWithKey(f, 't-top', (url) =>
-                              patchCms((p) => ({ ...p, terrainImageTopCenter: url }))
+                              patchCms((p) => ({ ...p, terrainImageTopCenter: url }), true)
                             )
                           }
                         />
@@ -1770,7 +2010,7 @@ export function AdminPortalPage() {
                           }
                           onUpload={(f) =>
                             handleUploadWithKey(f, 't-bot', (url) =>
-                              patchCms((p) => ({ ...p, terrainImageBottomCenter: url }))
+                              patchCms((p) => ({ ...p, terrainImageBottomCenter: url }), true)
                             )
                           }
                         />
@@ -1781,7 +2021,7 @@ export function AdminPortalPage() {
                           onChange={(url) => patchCms((p) => ({ ...p, terrainImageRight: url }))}
                           onUpload={(f) =>
                             handleUploadWithKey(f, 't-right', (url) =>
-                              patchCms((p) => ({ ...p, terrainImageRight: url }))
+                              patchCms((p) => ({ ...p, terrainImageRight: url }), true)
                             )
                           }
                         />
@@ -2020,7 +2260,7 @@ export function AdminPortalPage() {
                                   const next = [...p.services];
                                   next[idx] = { ...next[idx], image: url };
                                   return { ...p, services: next };
-                                })
+                                }, true)
                               )
                             }
                           />
@@ -2321,10 +2561,13 @@ export function AdminPortalPage() {
                         }
                         onUpload={(f) =>
                           handleUploadWithKey(f, 'bk-photo', (url) =>
-                            patchCms((p) => ({
-                              ...p,
-                              pageExtras: { ...p.pageExtras, bookingPagePhoto: url },
-                            }))
+                            patchCms(
+                              (p) => ({
+                                ...p,
+                                pageExtras: { ...p.pageExtras, bookingPagePhoto: url },
+                              }),
+                              true
+                            )
                           )
                         }
                       />
@@ -3667,11 +3910,127 @@ export function AdminPortalPage() {
                   </button>
                 </div>
 
+                {/* Authorized Client Google Accounts for Live Cloud Database */}
+                <div className="lg:col-span-12 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-display font-bold flex items-center gap-2">
+                        <UserCheck className="w-4 h-4 text-[#0057A8] dark:text-[#F0AC00]" />
+                        Authorized Client Google Accounts (Live Cloud Database)
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        Only authorized Google accounts write changes directly to Firebase Firestore so updates appear permanently for every visitor.
+                      </p>
+                    </div>
+                    {isAdmin && hasLocalDrafts && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleSyncLocalToCloud()}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        Push Local Drafts to Live Cloud
+                      </button>
+                    )}
+                  </div>
+
+                  {isSuperAdmin ? (
+                    <div className="space-y-4">
+                      <form
+                        onSubmit={handleAuthorizeClientEmail}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-3"
+                      >
+                        <input
+                          type="email"
+                          required
+                          value={clientEmailInput}
+                          onChange={(e) => setClientEmailInput(e.target.value)}
+                          placeholder="Client Google email (e.g. client@gmail.com)"
+                          className="sm:col-span-5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={clientLabelInput}
+                          onChange={(e) => setClientLabelInput(e.target.value)}
+                          placeholder="Label (e.g. Managing Director)"
+                          className="sm:col-span-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
+                        />
+                        <button
+                          type="submit"
+                          disabled={busy}
+                          className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold cursor-pointer"
+                        >
+                          <UserPlus className="w-3.5 h-3.5" />
+                          Authorize Client Gmail
+                        </button>
+                      </form>
+
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-2xl border border-slate-200 dark:border-slate-800">
+                        <div className="px-4 py-2.5 flex items-center justify-between text-xs">
+                          <div>
+                            <span className="font-mono font-semibold">hasnainqura11@gmail.com</span>
+                            <span className="ml-2 text-[11px] text-emerald-600 font-semibold">
+                              Primary Owner (Super Admin)
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-400">Permanent</span>
+                        </div>
+                        {adminEmails.map((ae) => (
+                          <div
+                            key={ae.email}
+                            className="px-4 py-2.5 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div>
+                              <span className="font-mono font-semibold">{ae.email}</span>
+                              {ae.label && (
+                                <span className="ml-2 text-[11px] text-slate-500">
+                                  · {ae.label}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleRevokeClientEmail(ae.email)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 text-[11px] font-semibold cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
+                      <span>
+                        {isAdmin
+                          ? `Connected as authorized Cloud Admin (${user?.email}). Only the primary owner (hasnainqura11@gmail.com) can add or remove other Google accounts.`
+                          : 'Sign in with the primary owner Google account (hasnainqura11@gmail.com) to authorize client Gmail accounts for Live Cloud editing.'}
+                      </span>
+                      {!isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => void handleGoogleSignIn()}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold cursor-pointer"
+                        >
+                          <LogIn className="w-3.5 h-3.5" />
+                          Sign in with Google
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 <div className="lg:col-span-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
                   <h2 className="text-base font-display font-bold flex items-center gap-2">
                     <KeyRound className="w-4 h-4 text-[#0057A8] dark:text-[#F0AC00]" />
-                    Admin Login Email & Password Settings
+                    Local Preview Login Credentials
                   </h2>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Used only for offline/preview access on this browser. For live website publishing across all devices, use Authorized Google Sign-In above.
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="email"
@@ -3703,11 +4062,11 @@ export function AdminPortalPage() {
                     onClick={() => {
                       updateDemoCredentials(newDemoEmail, newDemoPassword);
                       soundEngine.playSuccessChime();
-                      notify('Updated admin email & password.');
+                      notify('Updated local preview email & password.');
                     }}
                     className="px-4 py-2 rounded-xl bg-[#12161E] dark:bg-white text-white dark:text-[#12161E] text-xs font-semibold cursor-pointer"
                   >
-                    Save Login Credentials
+                    Save Local Credentials
                   </button>
                 </div>
 

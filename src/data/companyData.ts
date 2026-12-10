@@ -135,7 +135,7 @@ export const EQUIPMENT_CATALOG: EquipmentProduct[] = [
     pricePkr: 24500,
     unitLabel: 'per panel',
     description:
-      'Tier-1 N-Type monocrystalline bifacial module deployed across high-irradiance sites from Islamabad to Skardu and Khaplu.',
+      'Tier-1 N-Type monocrystalline bifacial module deployed across high-irradiance sites across Pakistan.',
     image: BRAND_ASSETS.images.panelDetail,
     inStock: true,
   },

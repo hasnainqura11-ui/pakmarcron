@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useFirebase } from '../context/FirebaseContext';
+import { getLocalMediaById } from '../utils/localMediaStore';
 
 interface SmartImageProps {
   src: string;
@@ -11,12 +12,13 @@ interface SmartImageProps {
 
 /**
  * Resolves standard URLs, local asset paths, Firebase Storage URLs,
- * and #media:{mediaId} references stored in Firestore / JSON backups.
+ * IndexedDB local media, and #media:{mediaId} references stored in Firestore / JSON backups.
  */
 export function SmartImage({ src, alt, className = '' }: SmartImageProps) {
   const { mediaMap } = useFirebase();
-  const isMediaRef = src.startsWith('#media:');
-  const mediaId = isMediaRef ? src.slice('#media:'.length) : '';
+  const safeSrc = typeof src === 'string' ? src.trim() : '';
+  const isMediaRef = safeSrc.startsWith('#media:');
+  const mediaId = isMediaRef ? safeSrc.slice('#media:'.length) : '';
   const cachedDataUrl = isMediaRef ? mediaMap[mediaId] : undefined;
   const [fetchedUrl, setFetchedUrl] = useState<string | null>(null);
   const [errored, setErrored] = useState(false);
@@ -31,6 +33,11 @@ export function SmartImage({ src, alt, className = '' }: SmartImageProps) {
     let cancelled = false;
     void (async () => {
       try {
+        const localItem = await getLocalMediaById(mediaId);
+        if (!cancelled && localItem?.dataUrl) {
+          setFetchedUrl(localItem.dataUrl);
+          return;
+        }
         const snap = await getDoc(doc(db, 'media', mediaId));
         if (!cancelled && snap.exists()) {
           const data = snap.data() as { dataUrl?: string };
@@ -48,7 +55,7 @@ export function SmartImage({ src, alt, className = '' }: SmartImageProps) {
     };
   }, [isMediaRef, mediaId, cachedDataUrl]);
 
-  const resolvedSrc = isMediaRef ? cachedDataUrl || fetchedUrl || '' : src;
+  const resolvedSrc = isMediaRef ? cachedDataUrl || fetchedUrl || '' : safeSrc;
 
   if (!resolvedSrc || errored) {
     return (

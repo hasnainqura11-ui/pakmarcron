@@ -29,14 +29,23 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 120 && id.matches('^[a-z0-9._+-]+@[a-z0-9.-]+\\.[a-z]{2,}$');
+    }
+
     function isSuperAdmin() {
       return isEmailVerified() && request.auth.token.email == 'hasnainqura11@gmail.com';
     }
 
     function isAdmin() {
       return isSuperAdmin() || (
-        isEmailVerified() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        isEmailVerified() && (
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+          (
+            request.auth.token.email is string &&
+            exists(/databases/$(database)/documents/adminEmails/$(request.auth.token.email.lower()))
+          )
+        )
       );
     }
 
@@ -354,6 +363,16 @@ service cloud.firestore {
       && data.createdAt is timestamp;
     }
 
+    function isValidAdminEmail(data, docId) {
+      return data.keys().hasAll(['email', 'role', 'addedBy', 'createdAt'])
+      && data.keys().hasOnly(['email', 'label', 'role', 'addedBy', 'createdAt'])
+      && isValidEmailId(data.email) && data.email == docId
+      && (!('label' in data) || (data.label is string && data.label.size() <= 80))
+      && data.role == 'admin'
+      && isValidId(data.addedBy) && data.addedBy == request.auth.uid
+      && data.createdAt is timestamp;
+    }
+
     // === Collection Rules ===
 
     match /test/connection {
@@ -563,6 +582,21 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isSuperAdmin() && isValidId(adminUid);
+    }
+
+    // Authorized Client/Staff Google Email Allowlist
+    match /adminEmails/{adminEmail} {
+      allow get: if isValidEmailId(adminEmail) && (
+        isSuperAdmin() ||
+        (isEmailVerified() && request.auth.token.email is string && request.auth.token.email.lower() == adminEmail)
+      );
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && isValidEmailId(adminEmail)
+        && isValidAdminEmail(incoming(), adminEmail)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSuperAdmin() && isValidEmailId(adminEmail);
     }
   }
 }

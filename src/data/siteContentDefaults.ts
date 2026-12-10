@@ -467,7 +467,7 @@ export const DEFAULT_SITE_CONTENT: SiteContentConfig = {
       to: '/services',
     },
   ],
-  terrainHeading: 'Nationwide Execution from Islamabad to Skardu',
+  terrainHeading: 'Nationwide Execution',
   terrainDescription:
     'Backed by 8+ years of industry experience and offices in Naval Anchorage Islamabad and College Road Skardu.',
   terrainCtaLabel: 'More Info',

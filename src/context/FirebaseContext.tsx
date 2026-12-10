@@ -44,6 +44,11 @@ import {
   type GoogleReviewRecord,
   type SiteContentConfig,
 } from '../data/siteContentDefaults';
+import {
+  clearAllLocalMedia,
+  getAllLocalMedia,
+  putLocalMedia,
+} from '../utils/localMediaStore';
 
 export interface BookingRecord {
   id: string;
@@ -108,6 +113,14 @@ export interface BackupLogRecord {
   recordCount: number;
   exportedBy: string;
   ownerId: string;
+  createdAt?: unknown;
+}
+
+export interface AdminEmailRecord {
+  email: string;
+  label?: string;
+  role: 'admin';
+  addedBy: string;
   createdAt?: unknown;
 }
 
@@ -256,42 +269,62 @@ async function compressImageToWebp(file: File): Promise<{
       const img = new Image();
       img.onerror = () => reject(new Error('Invalid image file.'));
       img.onload = () => {
-        const maxDim = 960;
-        let w = img.naturalWidth || 800;
-        let h = img.naturalHeight || 600;
-        if (w > maxDim || h > maxDim) {
-          if (w >= h) {
-            h = Math.round((h * maxDim) / w);
-            w = maxDim;
-          } else {
-            w = Math.round((w * maxDim) / h);
-            h = maxDim;
+        const origW = img.naturalWidth || 800;
+        const origH = img.naturalHeight || 600;
+        const maxSteps = [960, 720, 560, 420];
+        let chosenCanvas = document.createElement('canvas');
+        let mimeType = 'image/webp';
+        let quality = 0.8;
+        let dataUrl = '';
+
+        for (const maxDim of maxSteps) {
+          let w = origW;
+          let h = origH;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.max(1, Math.round((h * maxDim) / w));
+              w = maxDim;
+            } else {
+              w = Math.max(1, Math.round((w * maxDim) / h));
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Canvas context unavailable.'));
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+
+          quality = 0.8;
+          mimeType = 'image/webp';
+          dataUrl = canvas.toDataURL(mimeType, quality);
+          if (!dataUrl.startsWith('data:image/webp')) {
+            mimeType = 'image/jpeg';
+            dataUrl = canvas.toDataURL(mimeType, quality);
+          }
+
+          while (dataUrl.length > 280000 && quality > 0.42) {
+            quality -= 0.1;
+            dataUrl = canvas.toDataURL(mimeType, quality);
+          }
+
+          chosenCanvas = canvas;
+          if (dataUrl.length <= 280000) {
+            break;
           }
         }
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Canvas context unavailable.'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
 
-        let quality = 0.78;
-        let mimeType = 'image/webp';
-        let dataUrl = canvas.toDataURL(mimeType, quality);
-        if (!dataUrl.startsWith('data:image/webp')) {
+        if (dataUrl.length > 380000) {
+          quality = 0.35;
+          dataUrl = chosenCanvas.toDataURL('image/jpeg', quality);
           mimeType = 'image/jpeg';
-          dataUrl = canvas.toDataURL(mimeType, quality);
         }
 
-        while (dataUrl.length > 350000 && quality > 0.35) {
-          quality -= 0.1;
-          dataUrl = canvas.toDataURL(mimeType, quality);
-        }
-
-        canvas.toBlob(
+        chosenCanvas.toBlob(
           (blob) => {
             if (!blob) {
               reject(new Error('Failed to compress image.'));
@@ -385,6 +418,8 @@ interface FirebaseContextValue {
   user: User | null;
   authReady: boolean;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
+  hasLocalDrafts: boolean;
   demoAuthenticated: boolean;
   demoCredentials: { email: string; password: string };
   loadingCatalog: boolean;
@@ -396,12 +431,16 @@ interface FirebaseContextValue {
   bookings: BookingRecord[];
   quotes: QuoteRecord[];
   backupLogs: BackupLogRecord[];
+  adminEmails: AdminEmailRecord[];
   mediaMap: Record<string, string>;
   signInWithGoogle: () => Promise<User | null>;
   signOutUser: () => Promise<void>;
   signInDemoAdmin: (email: string, password: string) => boolean;
   signOutDemoAdmin: () => void;
   updateDemoCredentials: (email: string, password: string) => void;
+  addAdminEmail: (email: string, label?: string) => Promise<void>;
+  removeAdminEmail: (email: string) => Promise<void>;
+  syncLocalDraftsToCloud: () => Promise<{ syncedItems: number }>;
   refreshPublicCatalog: () => Promise<void>;
   refreshPrivateData: () => Promise<void>;
   updateSiteContent: (nextContent: SiteContentConfig) => Promise<'cloud' | 'local'>;
@@ -492,14 +531,57 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [cloudBookings, setCloudBookings] = useState<BookingRecord[]>([]);
   const [quotes, setQuotes] = useState<QuoteRecord[]>([]);
   const [backupLogs, setBackupLogs] = useState<BackupLogRecord[]>([]);
+  const [adminEmails, setAdminEmails] = useState<AdminEmailRecord[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAssetRecord[]>([]);
+  const [localMediaAssets, setLocalMediaAssets] = useState<MediaAssetRecord[]>([]);
+
+  const isSuperAdmin = Boolean(
+    user && user.emailVerified && user.email?.toLowerCase() === SUPER_ADMIN_EMAIL
+  );
+
+  // Hydrate IndexedDB local media and migrate any legacy localStorage media blobs
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (demoExtra.media.length > 0) {
+        for (const m of demoExtra.media) {
+          await putLocalMedia({
+            id: m.id,
+            name: m.name,
+            dataUrl: m.dataUrl,
+            mimeType: m.mimeType,
+            sizeBytes: m.sizeBytes,
+            ownerId: m.ownerId || 'demo-preview',
+          });
+        }
+        if (active) {
+          setDemoExtra((prev) => {
+            const next = { ...prev, media: [] };
+            writeLocalJson(DEMO_EXTRA_STORAGE_KEY, next);
+            return next;
+          });
+        }
+      }
+      const stored = await getAllLocalMedia();
+      if (active) {
+        setLocalMediaAssets(stored);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const hasLocalDrafts = Boolean(
+    localCmsOverride ||
+      demoExtra.equipment.length > 0 ||
+      demoExtra.projects.length > 0 ||
+      demoExtra.reviews.length > 0 ||
+      localMediaAssets.length > 0
+  );
 
   const siteContent: SiteContentConfig = useMemo(() => {
-    const cloudSynced =
-      cloudSiteContent &&
-      (cloudSiteContent.pageExtras?.profileSyncedPdf === true ||
-        cloudSiteContent.companyName !== 'Pak Macron Engineering Pvt Ltd');
-    const effectiveCloud = cloudSynced ? cloudSiteContent : null;
+    const effectiveCloud = cloudSiteContent || null;
 
     const rawMergedExtras = {
       ...DEFAULT_PAGE_EXTRAS,
@@ -530,11 +612,14 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     demoExtra.media.forEach((m) => {
       map[m.id] = m.dataUrl;
     });
+    localMediaAssets.forEach((m) => {
+      map[m.id] = m.dataUrl;
+    });
     mediaAssets.forEach((m) => {
       map[m.id] = m.dataUrl;
     });
     return map;
-  }, [mediaAssets, demoExtra.media]);
+  }, [mediaAssets, localMediaAssets, demoExtra.media]);
 
   const cloudEquipmentIds = useMemo(
     () => new Set(cloudEquipment.map((e) => e.id)),
@@ -625,12 +710,16 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser && currentUser.emailVerified) {
-        if (currentUser.email === SUPER_ADMIN_EMAIL) {
+        const lowerEmail = (currentUser.email || '').toLowerCase();
+        if (lowerEmail === SUPER_ADMIN_EMAIL) {
           setIsAdmin(true);
         } else {
           try {
-            const adminDoc = await getDoc(doc(db, 'admins', currentUser.uid));
-            setIsAdmin(adminDoc.exists());
+            const [adminDoc, emailDoc] = await Promise.all([
+              getDoc(doc(db, 'admins', currentUser.uid)).catch(() => null),
+              lowerEmail ? getDoc(doc(db, 'adminEmails', lowerEmail)).catch(() => null) : Promise.resolve(null),
+            ]);
+            setIsAdmin(Boolean(adminDoc?.exists() || emailDoc?.exists()));
           } catch {
             setIsAdmin(false);
           }
@@ -714,9 +803,21 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         ]);
         setBackupLogs(bkSnap.docs.map((d) => d.data() as BackupLogRecord));
         setCloudLeads(leadSnap.docs.map((d) => d.data() as QuickLeadRecord));
+
+        if (user.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
+          try {
+            const aeSnap = await getDocs(query(collection(db, 'adminEmails'), limit(50)));
+            setAdminEmails(aeSnap.docs.map((d) => d.data() as AdminEmailRecord));
+          } catch {
+            setAdminEmails([]);
+          }
+        } else {
+          setAdminEmails([]);
+        }
       } else {
         setBackupLogs([]);
         setCloudLeads([]);
+        setAdminEmails([]);
       }
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'bookings');
@@ -845,6 +946,43 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     writeLocalJson(DEMO_CRED_STORAGE_KEY, next);
   };
 
+  const addAdminEmail = async (email: string, label?: string) => {
+    const current = auth.currentUser;
+    const cleanEmail = email.trim().toLowerCase().slice(0, 120);
+    if (!current || !current.emailVerified || current.email?.toLowerCase() !== SUPER_ADMIN_EMAIL) {
+      throw new Error('Only the primary super-admin Google account can authorize client Gmail addresses.');
+    }
+    if (!/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(cleanEmail)) {
+      throw new Error('Please enter a valid Google email address.');
+    }
+    try {
+      await setDoc(doc(db, 'adminEmails', cleanEmail), {
+        email: cleanEmail,
+        label: (label || 'Client Admin').trim().slice(0, 80),
+        role: 'admin',
+        addedBy: current.uid,
+        createdAt: serverTimestamp(),
+      });
+      await refreshPrivateData();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `adminEmails/${cleanEmail}`);
+    }
+  };
+
+  const removeAdminEmail = async (email: string) => {
+    const current = auth.currentUser;
+    const cleanEmail = email.trim().toLowerCase();
+    if (!current || !current.emailVerified || current.email?.toLowerCase() !== SUPER_ADMIN_EMAIL) {
+      throw new Error('Only the primary super-admin Google account can revoke client admin access.');
+    }
+    try {
+      await deleteDoc(doc(db, 'adminEmails', cleanEmail));
+      await refreshPrivateData();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `adminEmails/${cleanEmail}`);
+    }
+  };
+
   const updateSiteContent = async (nextContent: SiteContentConfig): Promise<'cloud' | 'local'> => {
     const current = auth.currentUser;
     if (current && current.emailVerified && isAdmin) {
@@ -856,6 +994,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       );
       try {
         await setDoc(doc(db, 'siteContent', 'main'), docPayload);
+        setCloudSiteContent(nextContent);
+        setCloudSiteContentOwner(docPayload.ownerId);
         setLocalCmsOverride(null);
         localStorage.removeItem(DEMO_CMS_STORAGE_KEY);
         await refreshPublicCatalog();
@@ -1311,22 +1451,32 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     if (current && current.emailVerified && isAdmin) {
       try {
         const storageRef = ref(storage, `pak-macron-media/${mediaId}.webp`);
-        await uploadBytes(storageRef, blob, { contentType: mimeType });
-        const downloadUrl = await getDownloadURL(storageRef);
+        const downloadUrl = await Promise.race([
+          (async () => {
+            await uploadBytes(storageRef, blob, { contentType: mimeType });
+            return await getDownloadURL(storageRef);
+          })(),
+          new Promise<never>((_, reject) =>
+            window.setTimeout(() => reject(new Error('Storage upload timeout')), 4500)
+          ),
+        ]);
         return { imageRef: downloadUrl.slice(0, 500), storageMode: 'storage' };
       } catch {
         try {
-          await setDoc(doc(db, 'media', mediaId), {
+          const mediaDoc: MediaAssetRecord = {
             id: mediaId,
             name: cleanName,
             dataUrl,
             mimeType,
             sizeBytes: dataUrl.length,
             ownerId: current.uid,
+          };
+          await setDoc(doc(db, 'media', mediaId), {
+            ...mediaDoc,
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-          await refreshPublicCatalog();
+          setMediaAssets((prev) => [mediaDoc, ...prev.filter((m) => m.id !== mediaId)]);
           return { imageRef: `#media:${mediaId}`, storageMode: 'firestore-media' };
         } catch (fsErr) {
           handleFirestoreError(fsErr, OperationType.CREATE, `media/${mediaId}`);
@@ -1342,16 +1492,69 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       sizeBytes: dataUrl.length,
       ownerId: 'demo-preview',
     };
-    setDemoExtra((prev) => {
-      const next = { ...prev, media: [localMedia, ...prev.media].slice(0, 60) };
-      writeLocalJson(DEMO_EXTRA_STORAGE_KEY, next);
-      return next;
-    });
+    await putLocalMedia(localMedia);
+    setLocalMediaAssets((prev) => [localMedia, ...prev.filter((m) => m.id !== mediaId)]);
     return { imageRef: `#media:${mediaId}`, storageMode: 'local-preview' };
   };
 
+  const syncLocalDraftsToCloud = async (): Promise<{ syncedItems: number }> => {
+    const current = auth.currentUser;
+    if (!current || !current.emailVerified || !isAdmin) {
+      throw new Error('Sign in with an authorized Google admin account first.');
+    }
+
+    let syncedItems = 0;
+    const allLocalMedia = [...localMediaAssets, ...demoExtra.media].filter(
+      (m, i, arr) => m && m.id && m.dataUrl && arr.findIndex((x) => x.id === m.id) === i
+    );
+
+    for (const m of allLocalMedia) {
+      if (m.dataUrl.length <= 400000) {
+        const id = sanitizeId(m.id);
+        await setDoc(doc(db, 'media', id), {
+          id,
+          name: String(m.name || 'uploaded-image').slice(0, 120),
+          dataUrl: m.dataUrl,
+          mimeType: String(m.mimeType || 'image/webp').slice(0, 40),
+          sizeBytes: Math.min(400000, Math.max(10, m.dataUrl.length)),
+          ownerId: current.uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        syncedItems++;
+      }
+    }
+
+    if (localCmsOverride) {
+      await updateSiteContent(siteContent);
+      syncedItems++;
+    }
+
+    for (const eq of demoExtra.equipment) {
+      await upsertEquipment(eq);
+      syncedItems++;
+    }
+    for (const pr of demoExtra.projects) {
+      await upsertProject(pr);
+      syncedItems++;
+    }
+    for (const rv of demoExtra.reviews) {
+      await upsertReview(rv);
+      syncedItems++;
+    }
+
+    await clearAllLocalMedia();
+    setLocalMediaAssets([]);
+    setLocalCmsOverride(null);
+    localStorage.removeItem(DEMO_CMS_STORAGE_KEY);
+    setDemoExtra(EMPTY_DEMO_EXTRA);
+    writeLocalJson(DEMO_EXTRA_STORAGE_KEY, EMPTY_DEMO_EXTRA);
+    await refreshPublicCatalog();
+    return { syncedItems };
+  };
+
   const exportJsonBackup = async (): Promise<PakMacronBackupFile> => {
-    const allMedia = [...mediaAssets, ...demoExtra.media].filter(
+    const allMedia = [...mediaAssets, ...localMediaAssets, ...demoExtra.media].filter(
       (m, i, arr) => arr.findIndex((x) => x.id === m.id) === i
     );
     const cleanSiteContent = {
@@ -1533,7 +1736,11 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         };
         batch.set(
           doc(db, 'siteContent', 'main'),
-          stripPrivateSiteContentFields(mergedCms, current.uid, serverTimestamp())
+          stripPrivateSiteContentFields(
+            mergedCms,
+            cloudSiteContentOwner || current.uid,
+            cloudSiteContentCreatedAt || serverTimestamp()
+          )
         );
         ops++;
       }
@@ -1640,6 +1847,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         user,
         authReady,
         isAdmin,
+        isSuperAdmin,
+        hasLocalDrafts,
         demoAuthenticated,
         demoCredentials,
         loadingCatalog,
@@ -1651,12 +1860,16 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         bookings,
         quotes,
         backupLogs,
+        adminEmails,
         mediaMap,
         signInWithGoogle,
         signOutUser,
         signInDemoAdmin,
         signOutDemoAdmin,
         updateDemoCredentials,
+        addAdminEmail,
+        removeAdminEmail,
+        syncLocalDraftsToCloud,
         refreshPublicCatalog,
         refreshPrivateData,
         updateSiteContent,

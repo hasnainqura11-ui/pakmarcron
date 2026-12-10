@@ -34,7 +34,10 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return isEmailVerified() && request.auth.token.email == 'hasnainqura11@gmail.com';
+      return isEmailVerified() && request.auth.token.email is string && (
+        request.auth.token.email.lower() == 'hasnainqura11@gmail.com' ||
+        request.auth.token.email.lower() == 'hasnainali.hasnainq11@gmail.com'
+      );
     }
 
     function isAdmin() {

@@ -24,7 +24,7 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       { to: '/', label: ex?.navHomeLabel || 'Home' },
       { to: '/services', label: ex?.navServicesLabel || 'Services' },
       { to: '/equipment', label: ex?.navEquipmentLabel || 'Equipment' },
-      { to: '/calculators', label: ex?.navCalculatorsLabel || 'Calculators' },
+      { to: '/about', label: ex?.navAboutLabel || 'About Us' },
       { to: '/projects', label: ex?.navProjectsLabel || 'Projects' },
     ];
   }, [siteContent.pageExtras]);
@@ -179,8 +179,18 @@ export function SiteLayout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="md:col-span-2 space-y-3">
-            <h4 className="text-xs font-bold text-slate-900">About</h4>
+            <h4 className="text-xs font-bold text-slate-900">Company</h4>
             <ul className="space-y-2 text-xs text-slate-500">
+              <li>
+                <Link to="/about" className="hover:text-[#0057A8] transition-colors">
+                  About Us
+                </Link>
+              </li>
+              <li>
+                <Link to="/contact" className="hover:text-[#0057A8] transition-colors">
+                  Contact Us
+                </Link>
+              </li>
               <li>
                 <Link to="/services" className="hover:text-[#0057A8] transition-colors">
                   Services
@@ -188,18 +198,13 @@ export function SiteLayout({ children }: { children: ReactNode }) {
               </li>
               <li>
                 <Link to="/projects" className="hover:text-[#0057A8] transition-colors">
-                  Experience
+                  Projects
                 </Link>
               </li>
               <li>
-                <a
-                  href={siteContent.googleMapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-[#0057A8] transition-colors"
-                >
-                  Google Maps Location
-                </a>
+                <Link to="/privacy-policy" className="hover:text-[#0057A8] transition-colors">
+                  Privacy Policy
+                </Link>
               </li>
             </ul>
           </div>
@@ -257,9 +262,21 @@ export function SiteLayout({ children }: { children: ReactNode }) {
         </div>
 
         <div className="border-t border-slate-100">
-          <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">
+          <div className="max-w-[1280px] mx-auto px-5 sm:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-slate-400">
             <p>{siteContent.footerCopyright}</p>
-            <p>{siteContent.footerSubtext}</p>
+            <div className="flex flex-wrap items-center justify-center gap-4">
+              <Link to="/about" className="hover:text-[#0057A8] transition-colors">
+                About Us
+              </Link>
+              <Link to="/contact" className="hover:text-[#0057A8] transition-colors">
+                Contact Us
+              </Link>
+              <Link to="/privacy-policy" className="hover:text-[#0057A8] transition-colors">
+                Privacy Policy
+              </Link>
+              <span className="hidden md:inline text-slate-300">|</span>
+              <span className="text-slate-400">{siteContent.footerSubtext}</span>
+            </div>
           </div>
         </div>
       </footer>

@@ -17,6 +17,9 @@ import { EquipmentPage } from './pages/EquipmentPage';
 import { CalculatorsPage } from './pages/CalculatorsPage';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { BookingPage } from './pages/BookingPage';
+import { AboutPage } from './pages/AboutPage';
+import { ContactPage } from './pages/ContactPage';
+import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
 import { AdminPortalPage } from './pages/AdminPortalPage';
 
 const CANONICAL_ORIGIN = 'https://pakmacron.com';
@@ -51,6 +54,21 @@ const ROUTE_SEO: Record<string, { title: string; description: string }> = {
     title: 'Book Solar Survey & Engineering Consultation | Pak Macron Engineering Services Pvt. Ltd.',
     description:
       'Schedule a technical site survey or engineering consultation with our Islamabad or Skardu offices.',
+  },
+  '/about': {
+    title: 'About Us | Pak Macron Engineering Services Pvt. Ltd.',
+    description:
+      'Learn about Pak Macron Engineering Services Pvt. Ltd. — founded in 2018 with 8+ years experience, 3.5+ MW completed nationwide, and offices in Islamabad & Skardu.',
+  },
+  '/contact': {
+    title: 'Contact Us | Pak Macron Engineering Services Pvt. Ltd.',
+    description:
+      'Contact Pak Macron Engineering offices in Naval Anchorage Islamabad and College Road Skardu via inquiry form, phone, or WhatsApp (+92 342 2900942).',
+  },
+  '/privacy-policy': {
+    title: 'Privacy Policy | Pak Macron Engineering Services Pvt. Ltd.',
+    description:
+      'Privacy Policy explaining how Pak Macron Engineering Services Pvt. Ltd. collects, secures, and uses client contact and project information.',
   },
   '/admin': {
     title: 'Admin Workspace | Pak Macron Engineering Services Pvt. Ltd.',
@@ -129,6 +147,10 @@ function AppRoutes() {
         <Route path="/projects" element={<ProjectsPage />} />
         <Route path="/book" element={<BookingPage />} />
         <Route path="/booking" element={<BookingPage />} />
+        <Route path="/about" element={<AboutPage />} />
+        <Route path="/contact" element={<ContactPage />} />
+        <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+        <Route path="/privacy" element={<PrivacyPolicyPage />} />
         <Route path="*" element={<HomePage />} />
       </Routes>
       <BookingModal />

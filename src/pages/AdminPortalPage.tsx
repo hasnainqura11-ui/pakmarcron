@@ -2627,16 +2627,16 @@ export function AdminPortalPage() {
                           />
                         </div>
                         <div>
-                          <label className="block text-[11px] font-semibold mb-1">Link 4</label>
+                          <label className="block text-[11px] font-semibold mb-1">Link 4 (About Us)</label>
                           <input
                             type="text"
-                            value={activeCms.pageExtras.navCalculatorsLabel}
+                            value={activeCms.pageExtras.navAboutLabel ?? 'About Us'}
                             onChange={(e) =>
                               patchCms((p) => ({
                                 ...p,
                                 pageExtras: {
                                   ...p.pageExtras,
-                                  navCalculatorsLabel: e.target.value,
+                                  navAboutLabel: e.target.value,
                                 },
                               }))
                             }
@@ -3971,7 +3971,16 @@ export function AdminPortalPage() {
                           <div>
                             <span className="font-mono font-semibold">hasnainqura11@gmail.com</span>
                             <span className="ml-2 text-[11px] text-emerald-600 font-semibold">
-                              Primary Owner (Super Admin)
+                              Owner (Super Admin)
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-400">Permanent</span>
+                        </div>
+                        <div className="px-4 py-2.5 flex items-center justify-between text-xs">
+                          <div>
+                            <span className="font-mono font-semibold">hasnainali.hasnainq11@gmail.com</span>
+                            <span className="ml-2 text-[11px] text-emerald-600 font-semibold">
+                              Owner (Super Admin)
                             </span>
                           </div>
                           <span className="text-[11px] text-slate-400">Permanent</span>
@@ -4006,8 +4015,8 @@ export function AdminPortalPage() {
                     <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
                       <span>
                         {isAdmin
-                          ? `Connected as authorized Cloud Admin (${user?.email}). Only the primary owner (hasnainqura11@gmail.com) can add or remove other Google accounts.`
-                          : 'Sign in with the primary owner Google account (hasnainqura11@gmail.com) to authorize client Gmail accounts for Live Cloud editing.'}
+                          ? `Connected as authorized Cloud Admin (${user?.email}). Only the owner Google accounts can add or remove other Gmail addresses.`
+                          : 'Sign in with your owner Google account (hasnainqura11@gmail.com or hasnainali.hasnainq11@gmail.com) to authorize client Gmail accounts for Live Cloud editing.'}
                       </span>
                       {!isAdmin && (
                         <button

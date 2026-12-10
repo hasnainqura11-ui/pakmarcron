@@ -140,7 +140,14 @@ export interface PakMacronBackupFile {
   };
 }
 
-const SUPER_ADMIN_EMAIL = 'hasnainqura11@gmail.com';
+const SUPER_ADMIN_EMAILS = new Set([
+  'hasnainqura11@gmail.com',
+  'hasnainali.hasnainq11@gmail.com',
+]);
+
+function isSuperAdminEmail(email?: string | null): boolean {
+  return Boolean(email && SUPER_ADMIN_EMAILS.has(email.trim().toLowerCase()));
+}
 const DEMO_CMS_STORAGE_KEY = 'pakmacron_demo_cms_v2';
 const DEMO_CRED_STORAGE_KEY = 'pakmacron_demo_credentials_v1';
 const DEMO_SESSION_KEY = 'pakmacron_demo_session_v1';
@@ -536,7 +543,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [localMediaAssets, setLocalMediaAssets] = useState<MediaAssetRecord[]>([]);
 
   const isSuperAdmin = Boolean(
-    user && user.emailVerified && user.email?.toLowerCase() === SUPER_ADMIN_EMAIL
+    user && user.emailVerified && isSuperAdminEmail(user.email)
   );
 
   // Hydrate IndexedDB local media and migrate any legacy localStorage media blobs
@@ -634,9 +641,15 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     [cloudReviews]
   );
 
+  const deletedStarterSet = useMemo(
+    () => new Set(siteContent.pageExtras.deletedStarterIds || []),
+    [siteContent.pageExtras.deletedStarterIds]
+  );
+
   const equipment = useMemo(() => {
+    const visibleDefaults = EQUIPMENT_CATALOG.filter((d) => !deletedStarterSet.has(d.id));
     const byId = new Map<string, EquipmentProduct>();
-    EQUIPMENT_CATALOG.forEach((item) => byId.set(item.id, item));
+    visibleDefaults.forEach((item) => byId.set(item.id, item));
     demoExtra.equipment.forEach((item) => byId.set(item.id, item));
     cloudEquipment.forEach((item) => byId.set(item.id, item));
     const combinedCloud = [...cloudEquipment, ...demoExtra.equipment];
@@ -645,21 +658,22 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         !EQUIPMENT_CATALOG.some((d) => d.id === c.id) &&
         arr.findIndex((x) => x.id === c.id) === idx
     );
-    const mergedDefaults = EQUIPMENT_CATALOG.map((d) => byId.get(d.id)!);
+    const mergedDefaults = visibleDefaults.map((d) => byId.get(d.id)!);
     return [...customFirst, ...mergedDefaults];
-  }, [cloudEquipment, demoExtra.equipment]);
+  }, [cloudEquipment, demoExtra.equipment, deletedStarterSet]);
 
   const projects = useMemo(() => {
+    const visibleDefaults = PROJECTS.filter((d) => !deletedStarterSet.has(d.id));
     const byId = new Map<string, ProjectCase>();
-    PROJECTS.forEach((p) => byId.set(p.id, normalizeProjectRecord(p)));
+    visibleDefaults.forEach((p) => byId.set(p.id, normalizeProjectRecord(p)));
     demoExtra.projects
-      .filter((p) => !LEGACY_DEMO_PROJECT_IDS.has(p.id))
+      .filter((p) => !LEGACY_DEMO_PROJECT_IDS.has(p.id) && !deletedStarterSet.has(p.id))
       .forEach((p) => byId.set(p.id, normalizeProjectRecord(p)));
     cloudProjects
-      .filter((p) => !LEGACY_DEMO_PROJECT_IDS.has(p.id))
+      .filter((p) => !LEGACY_DEMO_PROJECT_IDS.has(p.id) && !deletedStarterSet.has(p.id))
       .forEach((p) => byId.set(p.id, normalizeProjectRecord(p)));
     const combinedCloud = [...cloudProjects, ...demoExtra.projects].filter(
-      (c) => !LEGACY_DEMO_PROJECT_IDS.has(c.id)
+      (c) => !LEGACY_DEMO_PROJECT_IDS.has(c.id) && !deletedStarterSet.has(c.id)
     );
     const customFirst = combinedCloud
       .filter(
@@ -667,30 +681,31 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
           !PROJECTS.some((d) => d.id === c.id) && arr.findIndex((x) => x.id === c.id) === idx
       )
       .map((p) => normalizeProjectRecord(p));
-    const mergedDefaults = PROJECTS.map((d) => byId.get(d.id)!);
+    const mergedDefaults = visibleDefaults.map((d) => byId.get(d.id)!);
     return [...customFirst, ...mergedDefaults];
-  }, [cloudProjects, demoExtra.projects]);
+  }, [cloudProjects, demoExtra.projects, deletedStarterSet]);
 
   const reviews = useMemo(() => {
+    const visibleDefaults = DEFAULT_GOOGLE_REVIEWS.filter((d) => !deletedStarterSet.has(d.id));
     const byId = new Map<string, GoogleReviewRecord>();
-    DEFAULT_GOOGLE_REVIEWS.forEach((r) => byId.set(r.id, r));
+    visibleDefaults.forEach((r) => byId.set(r.id, r));
     demoExtra.reviews
-      .filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(r.id))
+      .filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(r.id) && !deletedStarterSet.has(r.id))
       .forEach((r) => byId.set(r.id, r));
     cloudReviews
-      .filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(r.id))
+      .filter((r) => !LEGACY_DEMO_REVIEW_IDS.has(r.id) && !deletedStarterSet.has(r.id))
       .forEach((r) => byId.set(r.id, r));
     const combinedCloud = [...cloudReviews, ...demoExtra.reviews].filter(
-      (c) => !LEGACY_DEMO_REVIEW_IDS.has(c.id)
+      (c) => !LEGACY_DEMO_REVIEW_IDS.has(c.id) && !deletedStarterSet.has(c.id)
     );
     const customFirst = combinedCloud.filter(
       (c, idx, arr) =>
         !DEFAULT_GOOGLE_REVIEWS.some((d) => d.id === c.id) &&
         arr.findIndex((x) => x.id === c.id) === idx
     );
-    const mergedDefaults = DEFAULT_GOOGLE_REVIEWS.map((d) => byId.get(d.id)!);
+    const mergedDefaults = visibleDefaults.map((d) => byId.get(d.id)!);
     return [...customFirst, ...mergedDefaults];
-  }, [cloudReviews, demoExtra.reviews]);
+  }, [cloudReviews, demoExtra.reviews, deletedStarterSet]);
 
   const leads = useMemo(() => {
     const map = new Map<string, QuickLeadRecord>();
@@ -711,7 +726,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       setUser(currentUser);
       if (currentUser && currentUser.emailVerified) {
         const lowerEmail = (currentUser.email || '').toLowerCase();
-        if (lowerEmail === SUPER_ADMIN_EMAIL) {
+        if (isSuperAdminEmail(lowerEmail)) {
           setIsAdmin(true);
         } else {
           try {
@@ -804,7 +819,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         setBackupLogs(bkSnap.docs.map((d) => d.data() as BackupLogRecord));
         setCloudLeads(leadSnap.docs.map((d) => d.data() as QuickLeadRecord));
 
-        if (user.email?.toLowerCase() === SUPER_ADMIN_EMAIL) {
+        if (isSuperAdminEmail(user.email)) {
           try {
             const aeSnap = await getDocs(query(collection(db, 'adminEmails'), limit(50)));
             setAdminEmails(aeSnap.docs.map((d) => d.data() as AdminEmailRecord));
@@ -846,7 +861,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         const batch = writeBatch(db);
 
         EQUIPMENT_CATALOG.forEach((item) => {
-          if (!cloudEquipmentIds.has(item.id)) {
+          if (!cloudEquipmentIds.has(item.id) && !deletedStarterSet.has(item.id)) {
             batch.set(doc(db, 'equipment', item.id), {
               ...item,
               ownerId: user.uid,
@@ -858,7 +873,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         });
 
         PROJECTS.forEach((proj) => {
-          if (!cloudProjectIds.has(proj.id)) {
+          if (!cloudProjectIds.has(proj.id) && !deletedStarterSet.has(proj.id)) {
             const norm = normalizeProjectRecord(proj);
             batch.set(doc(db, 'projects', proj.id), {
               ...norm,
@@ -871,7 +886,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         });
 
         DEFAULT_GOOGLE_REVIEWS.forEach((rev) => {
-          if (!cloudReviewIds.has(rev.id)) {
+          if (!cloudReviewIds.has(rev.id) && !deletedStarterSet.has(rev.id)) {
             batch.set(doc(db, 'reviews', rev.id), {
               ...rev,
               ownerId: user.uid,
@@ -949,8 +964,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const addAdminEmail = async (email: string, label?: string) => {
     const current = auth.currentUser;
     const cleanEmail = email.trim().toLowerCase().slice(0, 120);
-    if (!current || !current.emailVerified || current.email?.toLowerCase() !== SUPER_ADMIN_EMAIL) {
-      throw new Error('Only the primary super-admin Google account can authorize client Gmail addresses.');
+    if (!current || !current.emailVerified || !isSuperAdminEmail(current.email)) {
+      throw new Error('Only a primary super-admin Google account can authorize client Gmail addresses.');
     }
     if (!/^[a-z0-9._+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(cleanEmail)) {
       throw new Error('Please enter a valid Google email address.');
@@ -972,8 +987,8 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const removeAdminEmail = async (email: string) => {
     const current = auth.currentUser;
     const cleanEmail = email.trim().toLowerCase();
-    if (!current || !current.emailVerified || current.email?.toLowerCase() !== SUPER_ADMIN_EMAIL) {
-      throw new Error('Only the primary super-admin Google account can revoke client admin access.');
+    if (!current || !current.emailVerified || !isSuperAdminEmail(current.email)) {
+      throw new Error('Only a primary super-admin Google account can revoke client admin access.');
     }
     try {
       await deleteDoc(doc(db, 'adminEmails', cleanEmail));
@@ -1274,6 +1289,19 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     return 'local';
   };
 
+  const markStarterIdDeleted = async (id: string) => {
+    const nextDeleted = Array.from(
+      new Set([...(siteContent.pageExtras.deletedStarterIds || []), id])
+    ).slice(-100);
+    await updateSiteContent({
+      ...siteContent,
+      pageExtras: {
+        ...siteContent.pageExtras,
+        deletedStarterIds: nextDeleted,
+      },
+    });
+  };
+
   const deleteEquipment = async (id: string) => {
     const current = auth.currentUser;
     if (current && current.emailVerified && isAdmin && cloudEquipmentIds.has(id)) {
@@ -1283,6 +1311,9 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `equipment/${id}`);
       }
+    }
+    if (EQUIPMENT_CATALOG.some((item) => item.id === id)) {
+      await markStarterIdDeleted(id);
     }
     setDemoExtra((prev) => {
       const next = { ...prev, equipment: prev.equipment.filter((x) => x.id !== id) };
@@ -1363,6 +1394,9 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         handleFirestoreError(error, OperationType.DELETE, `projects/${id}`);
       }
     }
+    if (PROJECTS.some((item) => item.id === id)) {
+      await markStarterIdDeleted(id);
+    }
     setDemoExtra((prev) => {
       const next = { ...prev, projects: prev.projects.filter((x) => x.id !== id) };
       writeLocalJson(DEMO_EXTRA_STORAGE_KEY, next);
@@ -1431,6 +1465,9 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `reviews/${id}`);
       }
+    }
+    if (DEFAULT_GOOGLE_REVIEWS.some((item) => item.id === id)) {
+      await markStarterIdDeleted(id);
     }
     setDemoExtra((prev) => {
       const next = { ...prev, reviews: prev.reviews.filter((x) => x.id !== id) };

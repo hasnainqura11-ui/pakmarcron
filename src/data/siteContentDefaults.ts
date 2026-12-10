@@ -48,6 +48,7 @@ export interface CalculatorNoteItem {
 
 export interface PageExtrasConfig {
   profileSyncedPdf?: boolean;
+  deletedStarterIds?: string[];
   islamabadAddress: string;
   skarduAddress: string;
   totalPortfolioLabel: string;
@@ -55,6 +56,7 @@ export interface PageExtrasConfig {
   navServicesLabel: string;
   navEquipmentLabel: string;
   navCalculatorsLabel: string;
+  navAboutLabel?: string;
   navProjectsLabel: string;
   homeBookingKicker: string;
   homeBookingHeading: string;
@@ -255,6 +257,7 @@ export const DEFAULT_PAGE_EXTRAS: PageExtrasConfig = {
   navServicesLabel: 'Services',
   navEquipmentLabel: 'Equipment',
   navCalculatorsLabel: 'Calculators',
+  navAboutLabel: 'About Us',
   navProjectsLabel: 'Projects',
   homeBookingKicker: 'Islamabad & Skardu Offices',
   homeBookingHeading: 'Schedule a Solar or Electrical Engineering Consultation',

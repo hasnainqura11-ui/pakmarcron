@@ -7,6 +7,7 @@ import {
   Cloud,
   CloudOff,
   CloudUpload,
+  Copy,
   Database,
   Download,
   ExternalLink,
@@ -55,6 +56,7 @@ import { useFirebase, type BookingRecord } from '../context/FirebaseContext';
 import { SmartImage } from '../components/SmartImage';
 import { TransparentLogo } from '../components/TransparentLogo';
 import { soundEngine } from '../utils/soundEngine';
+import firebaseConfig from '../../firebase-applet-config.json';
 
 type AdminTab =
   | 'overview'
@@ -190,6 +192,7 @@ export function AdminPortalPage() {
     submitAdminAccessRequest,
     approveAccessRequest,
     rejectAccessRequest,
+    recheckAdminAccess,
     syncLocalDraftsToCloud,
     updateSiteContent,
     deleteQuickLead,
@@ -232,6 +235,8 @@ export function AdminPortalPage() {
   const [clientLabelInput, setClientLabelInput] = useState('Client Admin');
   const [accessRequestNote, setAccessRequestNote] = useState('');
   const [accessRequestSent, setAccessRequestSent] = useState(false);
+  const [unauthorizedHost, setUnauthorizedHost] = useState('');
+  const [copiedHost, setCopiedHost] = useState('');
 
   // Editable CMS draft state synced with live siteContent + race-free debounced Auto-Save
   const [cmsDraft, setCmsDraft] = useState<SiteContentConfig>(() => siteContent);
@@ -387,6 +392,7 @@ export function AdminPortalPage() {
   const handleGoogleSignIn = async () => {
     setErrorBanner('');
     setStatusBanner('');
+    setUnauthorizedHost('');
     try {
       const signedUser = await signInWithGoogle();
       if (signedUser) {
@@ -396,9 +402,10 @@ export function AdminPortalPage() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.includes('auth/unauthorized-domain')) {
-        const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+        const host = typeof window !== 'undefined' ? window.location.hostname : 'www.pakmacron.com';
+        setUnauthorizedHost(host);
         notifyError(
-          `Domain "${host}" is not authorized for Google Sign-In yet. The Firebase project owner (hasnainqura11@gmail.com) must add "${host}" in Firebase Console → Authentication → Settings → Authorized domains so live cloud edits work.`
+          `Domain "${host}" needs to be added once in Firebase Console → Authentication → Settings → Authorized domains before Google Sign-In works on this domain.`
         );
       } else if (msg.includes('auth/popup-blocked')) {
         notifyError(
@@ -490,6 +497,26 @@ export function AdminPortalPage() {
       await rejectAccessRequest(emailToReject);
       soundEngine.playToggleClick(false);
       notify(`Removed access request for "${emailToReject}".`);
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRecheckAccess = async () => {
+    setBusy(true);
+    try {
+      const granted = await recheckAdminAccess();
+      if (granted) {
+        soundEngine.playSuccessChime();
+        notify(`Live Cloud editing unlocked for "${user?.email}".`);
+      } else {
+        soundEngine.playToggleClick(false);
+        notify(
+          `Still waiting for owner approval for "${user?.email}". Owner can click Approve Access in Backup & Access.`
+        );
+      }
     } catch (err) {
       notifyError(err);
     } finally {
@@ -964,6 +991,67 @@ export function AdminPortalPage() {
               </div>
             )}
 
+            {unauthorizedHost && (
+              <div className="rounded-xl bg-amber-50 border border-amber-300 p-4 text-xs text-amber-950 space-y-3">
+                <div className="space-y-1">
+                  <p className="font-bold text-amber-900">
+                    One-Time Domain Verification Required in Firebase
+                  </p>
+                  <p className="leading-relaxed text-amber-900/90">
+                    Click the Firebase link below (using your Firebase Console owner account), go to{' '}
+                    <strong>Authorized domains</strong> → <strong>Add domain</strong>, and add both
+                    domains shown here:
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    unauthorizedHost,
+                    unauthorizedHost.startsWith('www.')
+                      ? unauthorizedHost.replace(/^www\./, '')
+                      : `www.${unauthorizedHost}`,
+                  ]
+                    .filter((v, i, a) => Boolean(v) && a.indexOf(v) === i)
+                    .map((domainItem) => (
+                      <button
+                        key={domainItem}
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(domainItem);
+                          setCopiedHost(domainItem);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 font-mono text-[11px] font-semibold text-slate-900 hover:bg-amber-100 cursor-pointer"
+                      >
+                        <span>{domainItem}</span>
+                        <Copy className="w-3 h-3 text-amber-700" />
+                        {copiedHost === domainItem && (
+                          <span className="text-[10px] text-emerald-700 font-sans font-bold">
+                            Copied
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <a
+                    href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0057A8] hover:bg-[#004487] text-white text-[11px] font-bold transition-colors"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open Firebase Authorized Domains
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void handleGoogleSignIn()}
+                    className="px-3 py-2 rounded-lg border border-amber-400 bg-white hover:bg-amber-100 text-[11px] font-semibold text-amber-950 cursor-pointer"
+                  >
+                    Retry Google Sign-In
+                  </button>
+                </div>
+              </div>
+            )}
+
             {!authReady ? (
               <p className="text-sm text-slate-500">Initializing workspace...</p>
             ) : (
@@ -973,14 +1061,19 @@ export function AdminPortalPage() {
                     onSubmit={(e) => void handleSendAccessRequest(e)}
                     className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-950 space-y-3"
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span>
-                        Signed in as <strong className="font-mono">{user.email}</strong>. This Gmail is not authorized for Live Cloud editing yet—your sign-in attempt has been logged for the owner (<strong>hasnainqura11@gmail.com</strong>).
-                      </span>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <p>
+                          Signed in as <strong className="font-mono">{user.email}</strong>. This Gmail is not authorized for Live Cloud editing yet—your sign-in attempt is logged for the site owner.
+                        </p>
+                        <p className="text-[11px] text-amber-900/90">
+                          <strong>How to connect:</strong> 1) Owner signs in with their primary Gmail and approves <span className="font-mono">{user.email}</span> under <strong>Backup &amp; Access</strong> → 2) Click <strong>Check Access Now</strong> below.
+                        </p>
+                      </div>
                       <button
                         type="button"
                         onClick={() => void signOutUser()}
-                        className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-[11px] font-semibold cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-[11px] font-semibold cursor-pointer shrink-0"
                       >
                         Switch Google Account
                       </button>
@@ -999,6 +1092,15 @@ export function AdminPortalPage() {
                         className="px-3.5 py-1.5 rounded-lg bg-[#0057A8] hover:bg-[#004487] text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
                       >
                         {accessRequestSent ? 'Request Sent' : 'Request Edit Access'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handleRecheckAccess()}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Check Access Now
                       </button>
                     </div>
                   </form>
@@ -4115,14 +4217,14 @@ export function AdminPortalPage() {
                           required
                           value={clientEmailInput}
                           onChange={(e) => setClientEmailInput(e.target.value)}
-                          placeholder="Client Google email (e.g. client@gmail.com)"
+                          placeholder="Client or 2nd test Gmail (e.g. client@gmail.com)"
                           className="sm:col-span-5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
                         />
                         <input
                           type="text"
                           value={clientLabelInput}
                           onChange={(e) => setClientLabelInput(e.target.value)}
-                          placeholder="Label (e.g. Managing Director)"
+                          placeholder="Label (e.g. Client Director or Test Gmail)"
                           className="sm:col-span-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
                         />
                         <button
@@ -4148,6 +4250,15 @@ export function AdminPortalPage() {
                         <div className="px-4 py-2.5 flex items-center justify-between text-xs">
                           <div>
                             <span className="font-mono font-semibold">hasnainali.hasnainq11@gmail.com</span>
+                            <span className="ml-2 text-[11px] text-emerald-600 font-semibold">
+                              Owner (Super Admin)
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-slate-400">Permanent</span>
+                        </div>
+                        <div className="px-4 py-2.5 flex items-center justify-between text-xs">
+                          <div>
+                            <span className="font-mono font-semibold">hasnainaliqura@gmail.com</span>
                             <span className="ml-2 text-[11px] text-emerald-600 font-semibold">
                               Owner (Super Admin)
                             </span>
@@ -4185,7 +4296,7 @@ export function AdminPortalPage() {
                       <span>
                         {isAdmin
                           ? `Connected as authorized Cloud Admin (${user?.email}). Only the owner Google accounts can add or remove other Gmail addresses.`
-                          : 'Sign in with your owner Google account (hasnainqura11@gmail.com or hasnainali.hasnainq11@gmail.com) to authorize client Gmail accounts for Live Cloud editing.'}
+                          : 'Sign in with your owner Google account (hasnainqura11@gmail.com, hasnainali.hasnainq11@gmail.com, or hasnainaliqura@gmail.com) to authorize client Gmail accounts for Live Cloud editing.'}
                       </span>
                       {!isAdmin && (
                         <button

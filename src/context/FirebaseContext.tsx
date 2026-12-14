@@ -154,6 +154,7 @@ export interface PakMacronBackupFile {
 const SUPER_ADMIN_EMAILS = new Set([
   'hasnainqura11@gmail.com',
   'hasnainali.hasnainq11@gmail.com',
+  'hasnainaliqura@gmail.com',
 ]);
 
 function isSuperAdminEmail(email?: string | null): boolean {
@@ -462,6 +463,7 @@ interface FirebaseContextValue {
   submitAdminAccessRequest: (note?: string) => Promise<void>;
   approveAccessRequest: (req: AccessRequestRecord) => Promise<void>;
   rejectAccessRequest: (email: string) => Promise<void>;
+  recheckAdminAccess: () => Promise<boolean>;
   syncLocalDraftsToCloud: () => Promise<{ syncedItems: number }>;
   refreshPublicCatalog: () => Promise<void>;
   refreshPrivateData: () => Promise<void>;
@@ -1114,6 +1116,34 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       await refreshPrivateData();
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `accessRequests/${cleanEmail}`);
+    }
+  };
+
+  const recheckAdminAccess = async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current || !current.emailVerified) {
+      setIsAdmin(false);
+      return false;
+    }
+    const lowerEmail = (current.email || '').trim().toLowerCase();
+    if (isSuperAdminEmail(lowerEmail)) {
+      setIsAdmin(true);
+      await refreshPublicCatalog();
+      return true;
+    }
+    try {
+      const [adminDoc, emailDoc] = await Promise.all([
+        getDoc(doc(db, 'admins', current.uid)).catch(() => null),
+        lowerEmail ? getDoc(doc(db, 'adminEmails', lowerEmail)).catch(() => null) : Promise.resolve(null),
+      ]);
+      const granted = Boolean(adminDoc?.exists() || emailDoc?.exists());
+      setIsAdmin(granted);
+      if (granted) {
+        await refreshPublicCatalog();
+      }
+      return granted;
+    } catch {
+      return false;
     }
   };
 
@@ -2029,6 +2059,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         submitAdminAccessRequest,
         approveAccessRequest,
         rejectAccessRequest,
+        recheckAdminAccess,
         syncLocalDraftsToCloud,
         refreshPublicCatalog,
         refreshPrivateData,

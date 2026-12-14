@@ -290,6 +290,22 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "role", "addedBy", "createdAt"]
+    },
+    "AccessRequest": {
+      "title": "AccessRequest",
+      "description": "Tracks verified Google users who attempted admin sign-in or requested edit access",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "domain": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"], "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "uid", "domain", "note", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -336,6 +352,10 @@
     "/adminEmails/{adminEmail}": {
       "schema": { "$ref": "#/entities/AdminEmail" },
       "description": "Admin Google email allowlist managed by super-admin"
+    },
+    "/accessRequests/{adminEmail}": {
+      "schema": { "$ref": "#/entities/AccessRequest" },
+      "description": "Records non-admin Google sign-in attempts and edit access requests for super-admin review"
     }
   }
 }

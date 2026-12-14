@@ -69,14 +69,14 @@ service cloud.firestore {
         'ownerId', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.id) && data.id == docId
-      && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
       && data.category in ['Solar Panels', 'Inverters', 'Batteries', 'Mounting & Protection']
-      && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 60
-      && data.specHighlight is string && data.specHighlight.size() >= 2 && data.specHighlight.size() <= 160
-      && data.warranty is string && data.warranty.size() >= 1 && data.warranty.size() <= 80
+      && data.brand is string && data.brand.size() <= 60
+      && data.specHighlight is string && data.specHighlight.size() <= 160
+      && data.warranty is string && data.warranty.size() <= 80
       && data.pricePkr is number && data.pricePkr >= 0 && data.pricePkr <= 100000000
-      && data.unitLabel is string && data.unitLabel.size() >= 1 && data.unitLabel.size() <= 40
-      && data.description is string && data.description.size() >= 2 && data.description.size() <= 600
+      && data.unitLabel is string && data.unitLabel.size() <= 40
+      && data.description is string && data.description.size() <= 600
       && data.image is string && data.image.size() >= 1 && data.image.size() <= 500
       && data.inStock is bool
       && isValidId(data.ownerId)
@@ -86,19 +86,19 @@ service cloud.firestore {
 
     function isValidProjectCore(data, docId) {
       return isValidId(data.id) && data.id == docId
-        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
-        && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.location is string && data.location.size() <= 100
         && data.sector in ['Residential', 'Commercial', 'Industrial']
         && data.status in ['Completed', 'In Progress', 'Pending']
         && data.capacityKw is number && data.capacityKw >= 0 && data.capacityKw <= 100000
         && data.storageKwh is number && data.storageKwh >= 0 && data.storageKwh <= 100000
-        && data.annualMwh is string && data.annualMwh.size() >= 1 && data.annualMwh.size() <= 40;
+        && data.annualMwh is string && data.annualMwh.size() <= 40;
     }
 
     function isValidProjectDetails(data) {
-      return data.savingsNote is string && data.savingsNote.size() >= 2 && data.savingsNote.size() <= 240
+      return data.savingsNote is string && data.savingsNote.size() <= 240
         && data.fullDescription is string && data.fullDescription.size() <= 1500
-        && data.year is string && data.year.size() >= 4 && data.year.size() <= 10
+        && data.year is string && data.year.size() <= 10
         && data.completionDate is string && data.completionDate.size() <= 60
         && data.image is string && data.image.size() >= 1 && data.image.size() <= 500
         && data.galleryImages is list && data.galleryImages.size() <= 20
@@ -138,12 +138,12 @@ service cloud.firestore {
         'reviewUrl', 'visible', 'ownerId', 'createdAt', 'updatedAt'
       ])
       && isValidId(data.id) && data.id == docId
-      && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
-      && data.location is string && data.location.size() >= 2 && data.location.size() <= 100
+      && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+      && data.location is string && data.location.size() <= 100
       && data.rating is number && data.rating >= 1 && data.rating <= 5
-      && data.quote is string && data.quote.size() >= 4 && data.quote.size() <= 500
-      && data.dateLabel is string && data.dateLabel.size() >= 2 && data.dateLabel.size() <= 60
-      && data.reviewUrl is string && data.reviewUrl.size() >= 8 && data.reviewUrl.size() <= 500
+      && data.quote is string && data.quote.size() >= 1 && data.quote.size() <= 500
+      && data.dateLabel is string && data.dateLabel.size() <= 60
+      && data.reviewUrl is string && data.reviewUrl.size() <= 500
       && data.visible is bool
       && isValidId(data.ownerId)
       && data.createdAt is timestamp
@@ -165,68 +165,68 @@ service cloud.firestore {
     }
 
     function isValidSiteMeta(data) {
-      return data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120
-        && data.shortName is string && data.shortName.size() >= 2 && data.shortName.size() <= 60
-        && data.address is string && data.address.size() >= 2 && data.address.size() <= 200
-        && data.hours is string && data.hours.size() >= 2 && data.hours.size() <= 80
-        && data.whatsappNumber is string && data.whatsappNumber.size() >= 6 && data.whatsappNumber.size() <= 30
-        && data.whatsappDigits is string && data.whatsappDigits.size() >= 6 && data.whatsappDigits.size() <= 25
-        && data.googleMapsUrl is string && data.googleMapsUrl.size() >= 8 && data.googleMapsUrl.size() <= 500
-        && data.googleMapsRating is string && data.googleMapsRating.size() >= 1 && data.googleMapsRating.size() <= 10
-        && data.googleMapsReviewCount is string && data.googleMapsReviewCount.size() >= 1 && data.googleMapsReviewCount.size() <= 60
-        && data.leadEngineerName is string && data.leadEngineerName.size() >= 2 && data.leadEngineerName.size() <= 80
-        && data.leadEngineerRole is string && data.leadEngineerRole.size() >= 2 && data.leadEngineerRole.size() <= 100
-        && data.leadEngineerExperience is string && data.leadEngineerExperience.size() >= 2 && data.leadEngineerExperience.size() <= 60
-        && data.leadEngineerBio is string && data.leadEngineerBio.size() >= 4 && data.leadEngineerBio.size() <= 500
-        && data.bookingButtonLabel is string && data.bookingButtonLabel.size() >= 1 && data.bookingButtonLabel.size() <= 40
-        && data.footerDescription is string && data.footerDescription.size() >= 4 && data.footerDescription.size() <= 400
-        && data.footerCopyright is string && data.footerCopyright.size() >= 2 && data.footerCopyright.size() <= 120
-        && data.footerSubtext is string && data.footerSubtext.size() >= 2 && data.footerSubtext.size() <= 160;
+      return data.companyName is string && data.companyName.size() <= 120
+        && data.shortName is string && data.shortName.size() <= 60
+        && data.address is string && data.address.size() <= 200
+        && data.hours is string && data.hours.size() <= 80
+        && data.whatsappNumber is string && data.whatsappNumber.size() <= 30
+        && data.whatsappDigits is string && data.whatsappDigits.size() <= 25
+        && data.googleMapsUrl is string && data.googleMapsUrl.size() <= 500
+        && data.googleMapsRating is string && data.googleMapsRating.size() <= 10
+        && data.googleMapsReviewCount is string && data.googleMapsReviewCount.size() <= 60
+        && data.leadEngineerName is string && data.leadEngineerName.size() <= 80
+        && data.leadEngineerRole is string && data.leadEngineerRole.size() <= 100
+        && data.leadEngineerExperience is string && data.leadEngineerExperience.size() <= 60
+        && data.leadEngineerBio is string && data.leadEngineerBio.size() <= 500
+        && data.bookingButtonLabel is string && data.bookingButtonLabel.size() <= 40
+        && data.footerDescription is string && data.footerDescription.size() <= 400
+        && data.footerCopyright is string && data.footerCopyright.size() <= 120
+        && data.footerSubtext is string && data.footerSubtext.size() <= 160;
     }
 
     function isValidSiteHeroAndPkg(data) {
-      return data.heroHeadlineLine1 is string && data.heroHeadlineLine1.size() >= 1 && data.heroHeadlineLine1.size() <= 80
-        && data.heroHeadlineLine2 is string && data.heroHeadlineLine2.size() >= 1 && data.heroHeadlineLine2.size() <= 80
-        && data.heroHeadlineLine3 is string && data.heroHeadlineLine3.size() >= 1 && data.heroHeadlineLine3.size() <= 80
-        && data.heroSubtext is string && data.heroSubtext.size() >= 2 && data.heroSubtext.size() <= 300
-        && data.heroBgImage is string && data.heroBgImage.size() >= 1 && data.heroBgImage.size() <= 500
+      return data.heroHeadlineLine1 is string && data.heroHeadlineLine1.size() <= 80
+        && data.heroHeadlineLine2 is string && data.heroHeadlineLine2.size() <= 80
+        && data.heroHeadlineLine3 is string && data.heroHeadlineLine3.size() <= 80
+        && data.heroSubtext is string && data.heroSubtext.size() <= 300
+        && data.heroBgImage is string && data.heroBgImage.size() <= 500
         && data.heroOrbits is list && data.heroOrbits.size() <= 6 && (data.heroOrbits.size() == 0 || data.heroOrbits[0] is map)
-        && data.packagesHeading is string && data.packagesHeading.size() >= 2 && data.packagesHeading.size() <= 160
-        && data.packagesSubtext is string && data.packagesSubtext.size() >= 2 && data.packagesSubtext.size() <= 300
-        && data.packagesCtaLabel is string && data.packagesCtaLabel.size() >= 1 && data.packagesCtaLabel.size() <= 40
-        && data.calendarHeading is string && data.calendarHeading.size() >= 2 && data.calendarHeading.size() <= 160
+        && data.packagesHeading is string && data.packagesHeading.size() <= 160
+        && data.packagesSubtext is string && data.packagesSubtext.size() <= 300
+        && data.packagesCtaLabel is string && data.packagesCtaLabel.size() <= 40
+        && data.calendarHeading is string && data.calendarHeading.size() <= 160
         && data.packages is list && data.packages.size() <= 12 && (data.packages.size() == 0 || data.packages[0] is map);
     }
 
     function isValidSiteSections(data) {
-      return data.facilitiesLeadText is string && data.facilitiesLeadText.size() >= 2 && data.facilitiesLeadText.size() <= 300
-        && data.facilitiesHeading is string && data.facilitiesHeading.size() >= 2 && data.facilitiesHeading.size() <= 160
-        && data.facilitiesCtaLabel is string && data.facilitiesCtaLabel.size() >= 1 && data.facilitiesCtaLabel.size() <= 40
+      return data.facilitiesLeadText is string && data.facilitiesLeadText.size() <= 300
+        && data.facilitiesHeading is string && data.facilitiesHeading.size() <= 160
+        && data.facilitiesCtaLabel is string && data.facilitiesCtaLabel.size() <= 40
         && data.facilities is list && data.facilities.size() <= 10 && (data.facilities.size() == 0 || data.facilities[0] is map)
-        && data.terrainHeading is string && data.terrainHeading.size() >= 2 && data.terrainHeading.size() <= 160
-        && data.terrainDescription is string && data.terrainDescription.size() >= 2 && data.terrainDescription.size() <= 300
-        && data.terrainCtaLabel is string && data.terrainCtaLabel.size() >= 1 && data.terrainCtaLabel.size() <= 40
-        && data.terrainImageLeft is string && data.terrainImageLeft.size() >= 1 && data.terrainImageLeft.size() <= 500
-        && data.terrainImageTopCenter is string && data.terrainImageTopCenter.size() >= 1 && data.terrainImageTopCenter.size() <= 500
-        && data.terrainImageBottomCenter is string && data.terrainImageBottomCenter.size() >= 1 && data.terrainImageBottomCenter.size() <= 500
-        && data.terrainImageRight is string && data.terrainImageRight.size() >= 1 && data.terrainImageRight.size() <= 500;
+        && data.terrainHeading is string && data.terrainHeading.size() <= 160
+        && data.terrainDescription is string && data.terrainDescription.size() <= 300
+        && data.terrainCtaLabel is string && data.terrainCtaLabel.size() <= 40
+        && data.terrainImageLeft is string && data.terrainImageLeft.size() <= 500
+        && data.terrainImageTopCenter is string && data.terrainImageTopCenter.size() <= 500
+        && data.terrainImageBottomCenter is string && data.terrainImageBottomCenter.size() <= 500
+        && data.terrainImageRight is string && data.terrainImageRight.size() <= 500;
     }
 
     function isValidSitePages(data) {
-      return data.labKicker is string && data.labKicker.size() >= 2 && data.labKicker.size() <= 100
-        && data.labHeading is string && data.labHeading.size() >= 2 && data.labHeading.size() <= 160
-        && data.labSubtext is string && data.labSubtext.size() >= 2 && data.labSubtext.size() <= 300
-        && data.reviewsHeading is string && data.reviewsHeading.size() >= 2 && data.reviewsHeading.size() <= 160
-        && data.reviewsSubtext is string && data.reviewsSubtext.size() >= 2 && data.reviewsSubtext.size() <= 300
-        && data.servicesPageTitle is string && data.servicesPageTitle.size() >= 2 && data.servicesPageTitle.size() <= 180
-        && data.servicesPageSubtext is string && data.servicesPageSubtext.size() >= 2 && data.servicesPageSubtext.size() <= 400
+      return data.labKicker is string && data.labKicker.size() <= 100
+        && data.labHeading is string && data.labHeading.size() <= 160
+        && data.labSubtext is string && data.labSubtext.size() <= 300
+        && data.reviewsHeading is string && data.reviewsHeading.size() <= 160
+        && data.reviewsSubtext is string && data.reviewsSubtext.size() <= 300
+        && data.servicesPageTitle is string && data.servicesPageTitle.size() <= 180
+        && data.servicesPageSubtext is string && data.servicesPageSubtext.size() <= 400
         && data.services is list && data.services.size() <= 12 && (data.services.size() == 0 || data.services[0] is map)
-        && data.equipmentPageTitle is string && data.equipmentPageTitle.size() >= 2 && data.equipmentPageTitle.size() <= 180
-        && data.equipmentPageSubtext is string && data.equipmentPageSubtext.size() >= 2 && data.equipmentPageSubtext.size() <= 400
-        && data.calculatorsPageTitle is string && data.calculatorsPageTitle.size() >= 2 && data.calculatorsPageTitle.size() <= 180
-        && data.calculatorsPageSubtext is string && data.calculatorsPageSubtext.size() >= 2 && data.calculatorsPageSubtext.size() <= 400
-        && data.projectsPageTitle is string && data.projectsPageTitle.size() >= 2 && data.projectsPageTitle.size() <= 180
-        && data.projectsPageSubtext is string && data.projectsPageSubtext.size() >= 2 && data.projectsPageSubtext.size() <= 400
+        && data.equipmentPageTitle is string && data.equipmentPageTitle.size() <= 180
+        && data.equipmentPageSubtext is string && data.equipmentPageSubtext.size() <= 400
+        && data.calculatorsPageTitle is string && data.calculatorsPageTitle.size() <= 180
+        && data.calculatorsPageSubtext is string && data.calculatorsPageSubtext.size() <= 400
+        && data.projectsPageTitle is string && data.projectsPageTitle.size() <= 180
+        && data.projectsPageSubtext is string && data.projectsPageSubtext.size() <= 400
         && data.pageExtras is map;
     }
 
@@ -376,6 +376,23 @@ service cloud.firestore {
       && data.createdAt is timestamp;
     }
 
+    function isValidAccessRequest(data, docId) {
+      return data.keys().hasAll([
+        'email', 'displayName', 'uid', 'domain', 'note', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'email', 'displayName', 'uid', 'domain', 'note', 'status', 'createdAt', 'updatedAt'
+      ])
+      && isValidEmailId(data.email) && data.email == docId
+      && data.displayName is string && data.displayName.size() <= 100
+      && isValidId(data.uid)
+      && data.domain is string && data.domain.size() <= 120
+      && data.note is string && data.note.size() <= 300
+      && data.status in ['pending', 'approved', 'rejected']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
     // === Collection Rules ===
 
     match /test/connection {
@@ -405,7 +422,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(equipmentId);
     }
 
-    // Projects Portfolio (Public read, Admin write — supports galleryImages, status, completionDate, optional client review)
+    // Projects Portfolio (Public read, Admin write)
     match /projects/{projectId} {
       allow get: if isValidId(projectId);
       allow list: if true;
@@ -452,7 +469,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(reviewId);
     }
 
-    // 2-Second Quick Entry Survey Leads (Public create, Admin-only read/delete)
+    // Contact & Quick Entry Survey Leads (Public create, Admin-only read/delete)
     match /leads/{leadId} {
       allow get: if isAdmin() && isValidId(leadId);
       allow list: if isAdmin();
@@ -599,6 +616,39 @@ service cloud.firestore {
         && isValidAdminEmail(incoming(), adminEmail)
         && incoming().createdAt == request.time;
       allow update: if false;
+      allow delete: if isSuperAdmin() && isValidEmailId(adminEmail);
+    }
+
+    // Non-admin Google Sign-In Attempts & Client Edit Access Requests
+    match /accessRequests/{adminEmail} {
+      allow get: if isValidEmailId(adminEmail) && (
+        isSuperAdmin() ||
+        (isEmailVerified() && request.auth.token.email is string && request.auth.token.email.lower() == adminEmail)
+      );
+      allow list: if isSuperAdmin();
+      allow create: if isEmailVerified()
+        && isValidEmailId(adminEmail)
+        && isValidAccessRequest(incoming(), adminEmail)
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == adminEmail
+        && incoming().uid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidEmailId(adminEmail)
+        && isValidAccessRequest(incoming(), adminEmail)
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (isEmailVerified()
+            && request.auth.token.email is string
+            && request.auth.token.email.lower() == adminEmail
+            && incoming().uid == request.auth.uid
+            && incoming().status == 'pending'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'uid', 'domain', 'note', 'status', 'updatedAt']))
+        );
       allow delete: if isSuperAdmin() && isValidEmailId(adminEmail);
     }
   }

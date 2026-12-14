@@ -179,6 +179,7 @@ export function AdminPortalPage() {
     quotes,
     backupLogs,
     adminEmails,
+    accessRequests,
     signInWithGoogle,
     signOutUser,
     signInDemoAdmin,
@@ -186,6 +187,9 @@ export function AdminPortalPage() {
     updateDemoCredentials,
     addAdminEmail,
     removeAdminEmail,
+    submitAdminAccessRequest,
+    approveAccessRequest,
+    rejectAccessRequest,
     syncLocalDraftsToCloud,
     updateSiteContent,
     deleteQuickLead,
@@ -223,9 +227,11 @@ export function AdminPortalPage() {
   const [showLoginPassword, setShowLoginPassword] = useState(false);
   const [showSettingsPassword, setShowSettingsPassword] = useState(false);
 
-  // Client Google Email allowlist form state
+  // Client Google Email allowlist & access request state
   const [clientEmailInput, setClientEmailInput] = useState('');
   const [clientLabelInput, setClientLabelInput] = useState('Client Admin');
+  const [accessRequestNote, setAccessRequestNote] = useState('');
+  const [accessRequestSent, setAccessRequestSent] = useState(false);
 
   // Editable CMS draft state synced with live siteContent + race-free debounced Auto-Save
   const [cmsDraft, setCmsDraft] = useState<SiteContentConfig>(() => siteContent);
@@ -392,7 +398,7 @@ export function AdminPortalPage() {
       if (msg.includes('auth/unauthorized-domain')) {
         const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
         notifyError(
-          `Domain "${host}" is not authorized for Google Sign-In yet. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains, or sign in with your Admin Email & Password above.`
+          `Domain "${host}" is not authorized for Google Sign-In yet. The Firebase project owner (hasnainqura11@gmail.com) must add "${host}" in Firebase Console → Authentication → Settings → Authorized domains so live cloud edits work.`
         );
       } else if (msg.includes('auth/popup-blocked')) {
         notifyError(
@@ -449,6 +455,52 @@ export function AdminPortalPage() {
       setBusy(false);
     }
   };
+
+  const handleSendAccessRequest = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await submitAdminAccessRequest(accessRequestNote);
+      soundEngine.playSuccessChime();
+      setAccessRequestSent(true);
+      notify(`Access request sent for "${user?.email}". Owner can approve it in Backup & Access.`);
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleApproveRequest = async (req: (typeof accessRequests)[number]) => {
+    setBusy(true);
+    try {
+      await approveAccessRequest(req);
+      soundEngine.playSuccessChime();
+      notify(`Approved Live Cloud Admin access for "${req.email}".`);
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRejectRequest = async (emailToReject: string) => {
+    setBusy(true);
+    try {
+      await rejectAccessRequest(emailToReject);
+      soundEngine.playToggleClick(false);
+      notify(`Removed access request for "${emailToReject}".`);
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pendingAccessRequests = useMemo(
+    () => accessRequests.filter((r) => r.status === 'pending'),
+    [accessRequests]
+  );
 
   const handleUploadWithKey = async (
     file: File,
@@ -917,18 +969,39 @@ export function AdminPortalPage() {
             ) : (
               <>
                 {user && !isAdmin && (
-                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
-                    <span>
-                      Signed in as <strong>{user.email}</strong>, which is not authorized for Live Cloud Admin yet. Ask the owner to authorize this Gmail inside <strong>Backup &amp; Access</strong>, or switch to the owner Google account.
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void signOutUser()}
-                      className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-[11px] font-semibold cursor-pointer"
-                    >
-                      Switch Google Account
-                    </button>
-                  </div>
+                  <form
+                    onSubmit={(e) => void handleSendAccessRequest(e)}
+                    className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-950 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        Signed in as <strong className="font-mono">{user.email}</strong>. This Gmail is not authorized for Live Cloud editing yet—your sign-in attempt has been logged for the owner (<strong>hasnainqura11@gmail.com</strong>).
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void signOutUser()}
+                        className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-[11px] font-semibold cursor-pointer"
+                      >
+                        Switch Google Account
+                      </button>
+                    </div>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={accessRequestNote}
+                        onChange={(e) => setAccessRequestNote(e.target.value)}
+                        placeholder="Optional note (e.g. Pak Macron Client Editor)"
+                        className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900"
+                      />
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="px-3.5 py-1.5 rounded-lg bg-[#0057A8] hover:bg-[#004487] text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                      >
+                        {accessRequestSent ? 'Request Sent' : 'Request Edit Access'}
+                      </button>
+                    </div>
+                  </form>
                 )}
 
                 <div>
@@ -936,7 +1009,7 @@ export function AdminPortalPage() {
                     Sign In to Admin Workspace
                   </h2>
                   <p className="text-xs text-slate-500 mt-1">
-                    Use <strong>Google Sign-In</strong> to publish edits directly to the Live Cloud database, or sign in with Email &amp; Password for Local Browser Preview.
+                    Use <strong>Google Sign-In</strong> to edit and publish directly to the Live Cloud website. Email &amp; Password below is only for offline browser preview.
                   </p>
                 </div>
 
@@ -946,13 +1019,13 @@ export function AdminPortalPage() {
                   className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
                 >
                   <LogIn className="w-4 h-4" />
-                  Sign in with Google (Live Cloud Database)
+                  Sign in with Google (Live Website Edits)
                 </button>
 
                 <div className="relative flex items-center py-1">
                   <div className="flex-grow border-t border-slate-300" />
                   <span className="px-3 text-[11px] font-medium text-slate-400">
-                    OR EMAIL &amp; PASSWORD (LOCAL PREVIEW)
+                    OR OFFLINE PREVIEW ONLY (NOT LIVE)
                   </span>
                   <div className="flex-grow border-t border-slate-300" />
                 </div>
@@ -1067,6 +1140,11 @@ export function AdminPortalPage() {
                           }`}
                         >
                           {bookings.length + leads.length}
+                        </span>
+                      )}
+                      {item.id === 'backup' && isSuperAdmin && pendingAccessRequests.length > 0 && (
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-[#F0AC00] text-[#061830] font-bold">
+                          {pendingAccessRequests.length}
                         </span>
                       )}
                     </button>
@@ -1252,6 +1330,27 @@ export function AdminPortalPage() {
                     </button>
                   )}
                 </div>
+              </div>
+            )}
+
+            {isSuperAdmin && pendingAccessRequests.length > 0 && (
+              <div className="rounded-2xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs text-sky-950 dark:text-sky-100">
+                  <UserPlus className="w-4 h-4 text-[#0057A8] dark:text-[#F0AC00] shrink-0" />
+                  <span>
+                    <strong>{pendingAccessRequests.length} Client Google Login Request(s):</strong>{' '}
+                    <span className="font-mono">
+                      {pendingAccessRequests.map((r) => r.email).join(', ')}
+                    </span>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTab('backup')}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                >
+                  Review &amp; Approve in Backup &amp; Access
+                </button>
               </div>
             )}
 
@@ -3936,7 +4035,77 @@ export function AdminPortalPage() {
                   </div>
 
                   {isSuperAdmin ? (
-                    <div className="space-y-4">
+                    <div className="space-y-5">
+                      {/* Logged Admin Sign-In Attempts & Pending Client Requests */}
+                      <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+                            <Mail className="w-3.5 h-3.5 text-[#0057A8] dark:text-[#F0AC00]" />
+                            Client Google Login Attempts &amp; Access Requests ({accessRequests.length})
+                          </h3>
+                          <span className="text-[11px] text-slate-500">
+                            Every non-admin Gmail that signs in at /admin is recorded here
+                          </span>
+                        </div>
+
+                        {accessRequests.length === 0 ? (
+                          <p className="text-xs text-slate-500">
+                            No unauthorized client Google sign-in attempts recorded yet.
+                          </p>
+                        ) : (
+                          <div className="divide-y divide-slate-200 dark:divide-slate-700 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
+                            {accessRequests.map((req) => (
+                              <div
+                                key={req.email}
+                                className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                              >
+                                <div className="space-y-0.5 min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="font-mono font-bold text-slate-900 dark:text-white">
+                                      {req.email}
+                                    </span>
+                                    <span
+                                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        req.status === 'approved'
+                                          ? 'bg-emerald-100 text-emerald-700'
+                                          : 'bg-amber-100 text-amber-800'
+                                      }`}
+                                    >
+                                      {req.status === 'approved' ? 'Approved' : 'Pending Approval'}
+                                    </span>
+                                  </div>
+                                  <p className="text-[11px] text-slate-500">
+                                    {req.displayName} · Domain: <span className="font-mono">{req.domain}</span> · {req.note}
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {req.status !== 'approved' && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => void handleApproveRequest(req)}
+                                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                    >
+                                      <UserCheck className="w-3 h-3" />
+                                      Approve Access
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => void handleRejectRequest(req.email)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-red-600 text-[11px] font-semibold cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                    Remove
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
                       <form
                         onSubmit={handleAuthorizeClientEmail}
                         className="grid grid-cols-1 sm:grid-cols-12 gap-3"

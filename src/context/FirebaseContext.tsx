@@ -124,6 +124,17 @@ export interface AdminEmailRecord {
   createdAt?: unknown;
 }
 
+export interface AccessRequestRecord {
+  email: string;
+  displayName: string;
+  uid: string;
+  domain: string;
+  note: string;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
 export interface PakMacronBackupFile {
   app: string;
   version: string;
@@ -439,6 +450,7 @@ interface FirebaseContextValue {
   quotes: QuoteRecord[];
   backupLogs: BackupLogRecord[];
   adminEmails: AdminEmailRecord[];
+  accessRequests: AccessRequestRecord[];
   mediaMap: Record<string, string>;
   signInWithGoogle: () => Promise<User | null>;
   signOutUser: () => Promise<void>;
@@ -447,6 +459,9 @@ interface FirebaseContextValue {
   updateDemoCredentials: (email: string, password: string) => void;
   addAdminEmail: (email: string, label?: string) => Promise<void>;
   removeAdminEmail: (email: string) => Promise<void>;
+  submitAdminAccessRequest: (note?: string) => Promise<void>;
+  approveAccessRequest: (req: AccessRequestRecord) => Promise<void>;
+  rejectAccessRequest: (email: string) => Promise<void>;
   syncLocalDraftsToCloud: () => Promise<{ syncedItems: number }>;
   refreshPublicCatalog: () => Promise<void>;
   refreshPrivateData: () => Promise<void>;
@@ -539,6 +554,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [quotes, setQuotes] = useState<QuoteRecord[]>([]);
   const [backupLogs, setBackupLogs] = useState<BackupLogRecord[]>([]);
   const [adminEmails, setAdminEmails] = useState<AdminEmailRecord[]>([]);
+  const [accessRequests, setAccessRequests] = useState<AccessRequestRecord[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAssetRecord[]>([]);
   const [localMediaAssets, setLocalMediaAssets] = useState<MediaAssetRecord[]>([]);
 
@@ -725,7 +741,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     const unsub = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser && currentUser.emailVerified) {
-        const lowerEmail = (currentUser.email || '').toLowerCase();
+        const lowerEmail = (currentUser.email || '').trim().toLowerCase();
         if (isSuperAdminEmail(lowerEmail)) {
           setIsAdmin(true);
         } else {
@@ -734,7 +750,46 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
               getDoc(doc(db, 'admins', currentUser.uid)).catch(() => null),
               lowerEmail ? getDoc(doc(db, 'adminEmails', lowerEmail)).catch(() => null) : Promise.resolve(null),
             ]);
-            setIsAdmin(Boolean(adminDoc?.exists() || emailDoc?.exists()));
+            const granted = Boolean(adminDoc?.exists() || emailDoc?.exists());
+            setIsAdmin(granted);
+
+            if (
+              !granted &&
+              lowerEmail &&
+              typeof window !== 'undefined' &&
+              window.location.pathname.startsWith('/admin')
+            ) {
+              try {
+                const reqRef = doc(db, 'accessRequests', lowerEmail);
+                const existingReq = await getDoc(reqRef).catch(() => null);
+                const domain = (window.location.hostname || 'unknown').slice(0, 120);
+                const displayName = (currentUser.displayName || lowerEmail.split('@')[0] || 'Client').slice(0, 100);
+                if (existingReq?.exists()) {
+                  const prevNote = String(existingReq.data()?.note || 'Signed in at /admin');
+                  await updateDoc(reqRef, {
+                    displayName,
+                    uid: currentUser.uid,
+                    domain,
+                    note: prevNote.slice(0, 300),
+                    status: 'pending',
+                    updatedAt: serverTimestamp(),
+                  });
+                } else {
+                  await setDoc(reqRef, {
+                    email: lowerEmail,
+                    displayName,
+                    uid: currentUser.uid,
+                    domain,
+                    note: 'Signed in at /admin login page',
+                    status: 'pending',
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp(),
+                  });
+                }
+              } catch {
+                // Non-blocking audit log
+              }
+            }
           } catch {
             setIsAdmin(false);
           }
@@ -821,18 +876,25 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
 
         if (isSuperAdminEmail(user.email)) {
           try {
-            const aeSnap = await getDocs(query(collection(db, 'adminEmails'), limit(50)));
+            const [aeSnap, arSnap] = await Promise.all([
+              getDocs(query(collection(db, 'adminEmails'), limit(50))),
+              getDocs(query(collection(db, 'accessRequests'), limit(50))),
+            ]);
             setAdminEmails(aeSnap.docs.map((d) => d.data() as AdminEmailRecord));
+            setAccessRequests(arSnap.docs.map((d) => d.data() as AccessRequestRecord));
           } catch {
             setAdminEmails([]);
+            setAccessRequests([]);
           }
         } else {
           setAdminEmails([]);
+          setAccessRequests([]);
         }
       } else {
         setBackupLogs([]);
         setCloudLeads([]);
         setAdminEmails([]);
+        setAccessRequests([]);
       }
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, 'bookings');
@@ -978,6 +1040,10 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         addedBy: current.uid,
         createdAt: serverTimestamp(),
       });
+      await updateDoc(doc(db, 'accessRequests', cleanEmail), {
+        status: 'approved',
+        updatedAt: serverTimestamp(),
+      }).catch(() => undefined);
       await refreshPrivateData();
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `adminEmails/${cleanEmail}`);
@@ -995,6 +1061,59 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       await refreshPrivateData();
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `adminEmails/${cleanEmail}`);
+    }
+  };
+
+  const submitAdminAccessRequest = async (note?: string) => {
+    const current = auth.currentUser;
+    const cleanEmail = (current?.email || '').trim().toLowerCase().slice(0, 120);
+    if (!current || !current.emailVerified || !cleanEmail) {
+      throw new Error('Please sign in with your Google account first.');
+    }
+    const reqRef = doc(db, 'accessRequests', cleanEmail);
+    const domain =
+      typeof window !== 'undefined' ? (window.location.hostname || 'unknown').slice(0, 120) : 'web';
+    const displayName = (current.displayName || cleanEmail.split('@')[0] || 'Client').slice(0, 100);
+    const cleanNote = (note || 'Requested admin edit access').trim().slice(0, 300);
+    const existingSnap = await getDoc(reqRef).catch(() => null);
+    if (existingSnap?.exists()) {
+      await updateDoc(reqRef, {
+        displayName,
+        uid: current.uid,
+        domain,
+        note: cleanNote,
+        status: 'pending',
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(reqRef, {
+        email: cleanEmail,
+        displayName,
+        uid: current.uid,
+        domain,
+        note: cleanNote,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  };
+
+  const approveAccessRequest = async (req: AccessRequestRecord) => {
+    await addAdminEmail(req.email, req.displayName || 'Client Admin');
+  };
+
+  const rejectAccessRequest = async (email: string) => {
+    const current = auth.currentUser;
+    const cleanEmail = email.trim().toLowerCase();
+    if (!current || !current.emailVerified || !isSuperAdminEmail(current.email)) {
+      throw new Error('Only a primary super-admin Google account can manage access requests.');
+    }
+    try {
+      await deleteDoc(doc(db, 'accessRequests', cleanEmail));
+      await refreshPrivateData();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `accessRequests/${cleanEmail}`);
     }
   };
 
@@ -1898,6 +2017,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         quotes,
         backupLogs,
         adminEmails,
+        accessRequests,
         mediaMap,
         signInWithGoogle,
         signOutUser,
@@ -1906,6 +2026,9 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
         updateDemoCredentials,
         addAdminEmail,
         removeAdminEmail,
+        submitAdminAccessRequest,
+        approveAccessRequest,
+        rejectAccessRequest,
         syncLocalDraftsToCloud,
         refreshPublicCatalog,
         refreshPrivateData,

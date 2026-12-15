@@ -1,11 +1,11 @@
 import { Sun, ThermometerSnowflake, Zap } from 'lucide-react';
 import { SolarCalculatorSuite } from '../components/SolarCalculatorSuite';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 
 const NOTE_ICONS = [Sun, ThermometerSnowflake, Zap];
 
 export function CalculatorsPage() {
-  const { siteContent } = useFirebase();
+  const { siteContent } = useSupabase();
   const extras = siteContent.pageExtras;
 
   return (

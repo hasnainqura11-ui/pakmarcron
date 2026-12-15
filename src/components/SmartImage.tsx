@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../firebase';
-import { useFirebase } from '../context/FirebaseContext';
+import { supabase } from '../supabase';
+import { useSupabase } from '../context/SupabaseContext';
 import { getLocalMediaById } from '../utils/localMediaStore';
 
 interface SmartImageProps {
@@ -11,11 +10,11 @@ interface SmartImageProps {
 }
 
 /**
- * Resolves standard URLs, local asset paths, Firebase Storage URLs,
- * IndexedDB local media, and #media:{mediaId} references stored in Firestore / JSON backups.
+ * Resolves standard URLs, local asset paths, Supabase Storage URLs,
+ * IndexedDB local media, and #media:{mediaId} references stored in Supabase / JSON backups.
  */
 export function SmartImage({ src, alt, className = '' }: SmartImageProps) {
-  const { mediaMap } = useFirebase();
+  const { mediaMap } = useSupabase();
   const safeSrc = typeof src === 'string' ? src.trim() : '';
   const isMediaRef = safeSrc.startsWith('#media:');
   const mediaId = isMediaRef ? safeSrc.slice('#media:'.length) : '';
@@ -38,11 +37,15 @@ export function SmartImage({ src, alt, className = '' }: SmartImageProps) {
           setFetchedUrl(localItem.dataUrl);
           return;
         }
-        const snap = await getDoc(doc(db, 'media', mediaId));
-        if (!cancelled && snap.exists()) {
-          const data = snap.data() as { dataUrl?: string };
-          if (data.dataUrl) {
-            setFetchedUrl(data.dataUrl);
+        if (supabase) {
+          const { data } = await supabase
+            .from('media')
+            .select('data_url')
+            .eq('id', mediaId)
+            .maybeSingle();
+          const dataUrl = (data as { data_url?: string } | null)?.data_url;
+          if (!cancelled && dataUrl) {
+            setFetchedUrl(dataUrl);
           }
         }
       } catch {

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Calendar, CheckCircle2, Clock, Cloud, MapPin, MessageCircle, Trash2 } from 'lucide-react';
 import { SKARDU_AREAS } from '../data/companyData';
 import { useOrderCart } from '../context/OrderCartContext';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { soundEngine } from '../utils/soundEngine';
 
 const SERVICE_TYPES = [
@@ -34,7 +34,7 @@ export function AppointmentBookingForm({
 }: AppointmentBookingFormProps) {
   const { items, totalPkr, removeItem, clearCart, calculatedSpec, setCalculatedSpec } =
     useOrderCart();
-  const { user, siteContent, saveBooking } = useFirebase();
+  const { user, siteContent, saveBooking } = useSupabase();
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -163,7 +163,7 @@ export function AppointmentBookingForm({
               {savedToCloud && (
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#0057A8]">
                   <Cloud className="w-3.5 h-3.5" />
-                  Saved in Firebase Cloud
+                  Saved in Cloud Database
                 </span>
               )}
             </div>

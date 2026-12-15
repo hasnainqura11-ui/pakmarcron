@@ -6,7 +6,7 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { FirebaseProvider } from './context/FirebaseContext';
+import { SupabaseProvider } from './context/SupabaseContext';
 import { OrderCartProvider } from './context/OrderCartContext';
 import { BookingModalProvider } from './context/BookingModalContext';
 import { SiteLayout } from './components/SiteLayout';
@@ -161,7 +161,7 @@ function AppRoutes() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <FirebaseProvider>
+      <SupabaseProvider>
         <OrderCartProvider>
           <BookingModalProvider>
             <BrowserRouter>
@@ -170,7 +170,7 @@ export default function App() {
             </BrowserRouter>
           </BookingModalProvider>
         </OrderCartProvider>
-      </FirebaseProvider>
+      </SupabaseProvider>
     </ErrorBoundary>
   );
 }

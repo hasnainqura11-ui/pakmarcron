@@ -2,10 +2,10 @@ import { Clock, MapPin, MessageCircle, ShieldCheck, UserCheck } from 'lucide-rea
 import { AppointmentBookingForm } from '../components/AppointmentBookingForm';
 import { SmartImage } from '../components/SmartImage';
 import { COMPANY_INFO } from '../data/companyData';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 
 export function BookingPage() {
-  const { siteContent } = useFirebase();
+  const { siteContent } = useSupabase();
   const extras = siteContent.pageExtras;
   const whatsappHref = `https://wa.me/${siteContent.whatsappDigits || COMPANY_INFO.whatsappDigits}`;
 

@@ -10,7 +10,7 @@ import {
   Phone,
 } from 'lucide-react';
 import { COMPANY_INFO, SKARDU_AREAS } from '../data/companyData';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { soundEngine } from '../utils/soundEngine';
 
 const INQUIRY_TOPICS = [
@@ -23,7 +23,7 @@ const INQUIRY_TOPICS = [
 ];
 
 export function ContactPage() {
-  const { siteContent, saveQuickLead } = useFirebase();
+  const { siteContent, saveQuickLead } = useSupabase();
   const extras = siteContent.pageExtras;
   const whatsappHref = `https://wa.me/${siteContent.whatsappDigits || COMPANY_INFO.whatsappDigits}`;
   const telHref = `tel:+${siteContent.whatsappDigits || COMPANY_INFO.whatsappDigits}`;

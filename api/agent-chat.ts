@@ -1,7 +1,5 @@
 import { GoogleGenAI, type Content } from '@google/genai';
-import fs from 'fs';
 import type { IncomingMessage, ServerResponse } from 'http';
-import path from 'path';
 
 interface VercelRequest extends IncomingMessage {
   body?: unknown;
@@ -18,21 +16,7 @@ interface AgentChatTurn {
   text: string;
 }
 
-interface FirestoreFieldValue {
-  stringValue?: string;
-  integerValue?: string;
-  doubleValue?: number;
-  booleanValue?: boolean;
-  arrayValue?: { values?: FirestoreFieldValue[] };
-  mapValue?: { fields?: Record<string, FirestoreFieldValue> };
-}
-
 const MAX_BODY_BYTES = 100 * 1024;
-
-const FALLBACK_FIREBASE_CFG = {
-  projectId: 'gen-lang-client-0236623573',
-  firestoreDatabaseId: 'ai-studio-pakmacronenginee-5ccedc96-2ba3-4a44-828a-776a0bbf2d48',
-};
 
 const DEFAULT_TRAINING_PROMPT = `Official Business Profile — Pak Macron Engineering Services Pvt. Ltd.:
 - Overview: Leading provider of solar energy and electrical engineering solutions in Pakistan with 8+ years of industry experience and more than 3.5 Megawatts (3.5+ MW) of completed installations nationwide.
@@ -60,56 +44,23 @@ const DEFAULT_TRAINING_PROMPT = `Official Business Profile — Pak Macron Engine
   - Avari Hotel Skardu: Complete Fire Alarm System installation & commissioning
   - PAF Risalpure (Solar Geyser), FCNA Gilgit (10 kW Pump), IFAD Khaplu & Gilgit (10 kW / 10 HP Pump), Hostel funded by German NGO (20 kW), Bani Gala Islamabad (20 kW), Model School Madina Colony (14 kW), Madina Colony Skardu (3 kW × 5 Solar Pumping).`;
 
-function decodeFirestoreValue(val: FirestoreFieldValue | undefined): unknown {
-  if (!val) return undefined;
-  if (val.stringValue !== undefined) return val.stringValue;
-  if (val.integerValue !== undefined) return Number(val.integerValue);
-  if (val.doubleValue !== undefined) return Number(val.doubleValue);
-  if (val.booleanValue !== undefined) return val.booleanValue;
-  if (val.arrayValue) {
-    return (val.arrayValue.values || []).map((v) => decodeFirestoreValue(v));
-  }
-  if (val.mapValue) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(val.mapValue.fields || {})) {
-      out[k] = decodeFirestoreValue(v);
-    }
-    return out;
-  }
-  return undefined;
-}
-
-function decodeFirestoreDoc(fields?: Record<string, FirestoreFieldValue>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  if (!fields) return out;
-  for (const [k, v] of Object.entries(fields)) {
-    out[k] = decodeFirestoreValue(v);
-  }
-  return out;
-}
-
-function readFirebaseConfig(): { projectId: string; firestoreDatabaseId: string } {
-  try {
-    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (fs.existsSync(cfgPath)) {
-      const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as {
-        projectId?: string;
-        firestoreDatabaseId?: string;
-      };
-      if (raw.projectId) {
-        return {
-          projectId: raw.projectId,
-          firestoreDatabaseId: raw.firestoreDatabaseId || '(default)',
-        };
-      }
-    }
-  } catch {
-    // Fall back to canonical config below
-  }
-  return FALLBACK_FIREBASE_CFG;
-}
-
 let cachedContext: { expiresAt: number; systemInstruction: string } | null = null;
+
+const PUBLIC_SUPABASE_URL = 'https://sqlzmrheoyiuelzjgkfh.supabase.co';
+const PUBLIC_SUPABASE_KEY = 'sb_publishable_K4g-9LnhVWEtaqUR5CLTbQ_OpmqpdF6';
+
+function readSupabaseRestConfig(): { url: string; anonKey: string } | null {
+  const url = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || PUBLIC_SUPABASE_URL)
+    .trim()
+    .replace(/\/+$/, '');
+  const anonKey = (
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    PUBLIC_SUPABASE_KEY
+  ).trim();
+  if (!url || !anonKey) return null;
+  return { url, anonKey };
+}
 
 async function buildLiveSystemInstruction(): Promise<string> {
   const now = Date.now();
@@ -127,112 +78,117 @@ async function buildLiveSystemInstruction(): Promise<string> {
   let liveServicesSummary = '';
   let liveEquipmentSummary = '';
 
-  const cfg = readFirebaseConfig();
-  const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-    cfg.projectId
-  )}/databases/${encodeURIComponent(cfg.firestoreDatabaseId)}/documents`;
+  const cfg = readSupabaseRestConfig();
+  if (cfg) {
+    const headers: Record<string, string> = {
+      apikey: cfg.anonKey,
+    };
+    if (cfg.anonKey.startsWith('eyJ')) {
+      headers.Authorization = `Bearer ${cfg.anonKey}`;
+    }
 
-  try {
-    const [siteRes, projRes, eqRes] = await Promise.all([
-      fetch(`${baseUrl}/siteContent/main`, { signal: AbortSignal.timeout(2500) }),
-      fetch(`${baseUrl}/projects?pageSize=40`, { signal: AbortSignal.timeout(2500) }),
-      fetch(`${baseUrl}/equipment?pageSize=40`, { signal: AbortSignal.timeout(2500) }),
-    ]);
+    try {
+      const [siteRes, projRes, eqRes] = await Promise.all([
+        fetch(`${cfg.url}/rest/v1/site_content?id=eq.main&select=content&limit=1`, {
+          headers,
+          signal: AbortSignal.timeout(2500),
+        }),
+        fetch(
+          `${cfg.url}/rest/v1/projects?select=id,title,location,sector,capacity_kw,savings_note&limit=40`,
+          { headers, signal: AbortSignal.timeout(2500) }
+        ),
+        fetch(
+          `${cfg.url}/rest/v1/equipment?select=name,category,price_pkr,unit_label,spec_highlight&limit=40`,
+          { headers, signal: AbortSignal.timeout(2500) }
+        ),
+      ]);
 
-    if (siteRes.ok) {
-      const docJson = (await siteRes.json()) as { fields?: Record<string, FirestoreFieldValue> };
-      const siteData = decodeFirestoreDoc(docJson.fields);
-      const extras = (siteData.pageExtras as Record<string, unknown> | undefined) || {};
-      const synced =
-        extras.profileSyncedPdf === true ||
-        siteData.companyName !== 'Pak Macron Engineering Pvt Ltd';
-
-      if (synced) {
-        if (typeof siteData.companyName === 'string' && siteData.companyName.trim()) {
-          companyName = siteData.companyName.trim();
-        }
-        if (typeof siteData.whatsappNumber === 'string' && siteData.whatsappNumber.trim()) {
-          whatsappNumber = siteData.whatsappNumber.trim();
-        }
-        if (typeof siteData.hours === 'string' && siteData.hours.trim()) {
-          hours = siteData.hours.trim();
-        }
-        if (typeof extras.islamabadAddress === 'string' && extras.islamabadAddress.trim()) {
-          islamabadAddr = extras.islamabadAddress.trim();
-        }
-        if (typeof extras.skarduAddress === 'string' && extras.skarduAddress.trim()) {
-          skarduAddr = extras.skarduAddress.trim();
-        }
-        if (
-          typeof extras.agentTrainingPrompt === 'string' &&
-          extras.agentTrainingPrompt.trim() &&
-          !extras.agentTrainingPrompt.includes('Always reply in polite Roman Urdu')
-        ) {
-          customTraining = extras.agentTrainingPrompt.trim();
-        }
-        if (Array.isArray(siteData.services) && siteData.services.length > 0) {
-          const parsedServices = siteData.services
-            .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
-            .map(
-              (s) =>
-                `- ${String(s.title || '')} (${String(s.typicalCapacity || '')}): ${String(
-                  s.summary || ''
-                )}`
-            );
-          if (parsedServices.length > 0) {
-            liveServicesSummary = parsedServices.join('\n');
+      if (siteRes.ok) {
+        const rows = (await siteRes.json()) as Array<{ content?: Record<string, unknown> }>;
+        const siteData = rows[0]?.content;
+        if (siteData && typeof siteData === 'object') {
+          const extras = (siteData.pageExtras as Record<string, unknown> | undefined) || {};
+          if (typeof siteData.companyName === 'string' && siteData.companyName.trim()) {
+            companyName = siteData.companyName.trim();
+          }
+          if (typeof siteData.whatsappNumber === 'string' && siteData.whatsappNumber.trim()) {
+            whatsappNumber = siteData.whatsappNumber.trim();
+          }
+          if (typeof siteData.hours === 'string' && siteData.hours.trim()) {
+            hours = siteData.hours.trim();
+          }
+          if (typeof extras.islamabadAddress === 'string' && extras.islamabadAddress.trim()) {
+            islamabadAddr = extras.islamabadAddress.trim();
+          }
+          if (typeof extras.skarduAddress === 'string' && extras.skarduAddress.trim()) {
+            skarduAddr = extras.skarduAddress.trim();
+          }
+          if (
+            typeof extras.agentTrainingPrompt === 'string' &&
+            extras.agentTrainingPrompt.trim() &&
+            !extras.agentTrainingPrompt.includes('Always reply in polite Roman Urdu')
+          ) {
+            customTraining = extras.agentTrainingPrompt.trim();
+          }
+          if (Array.isArray(siteData.services) && siteData.services.length > 0) {
+            const parsedServices = siteData.services
+              .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+              .map(
+                (s) =>
+                  `- ${String(s.title || '')} (${String(s.typicalCapacity || '')}): ${String(
+                    s.summary || ''
+                  )}`
+              );
+            if (parsedServices.length > 0) {
+              liveServicesSummary = parsedServices.join('\n');
+            }
           }
         }
       }
-    }
 
-    if (projRes.ok) {
-      const listJson = (await projRes.json()) as {
-        documents?: Array<{ fields?: Record<string, FirestoreFieldValue> }>;
-      };
-      const legacyIds = new Set([
-        'tufail-colony-villa',
-        'mashabrum-lodge',
-        'kachura-cold-storage',
-        'shigar-clinic',
-        'hussainabad-irrigation',
-        'satellite-town-home',
-      ]);
-      const docs = (listJson.documents || [])
-        .map((d) => decodeFirestoreDoc(d.fields))
-        .filter((d) => typeof d.id === 'string' && !legacyIds.has(d.id));
-      if (docs.length > 0) {
-        liveProjectsSummary = docs
-          .map(
-            (p) =>
-              `- ${String(p.title || '')} (${String(p.location || '')}, ${String(
-                p.sector || ''
-              )}, ${Number(p.capacityKw) || 0} kW): ${String(p.savingsNote || '')}`
-          )
-          .join('\n');
+      if (projRes.ok) {
+        const docs = (await projRes.json()) as Array<Record<string, unknown>>;
+        const legacyIds = new Set([
+          'tufail-colony-villa',
+          'mashabrum-lodge',
+          'kachura-cold-storage',
+          'shigar-clinic',
+          'hussainabad-irrigation',
+          'satellite-town-home',
+        ]);
+        const validDocs = docs.filter((d) => typeof d.id === 'string' && !legacyIds.has(d.id));
+        if (validDocs.length > 0) {
+          liveProjectsSummary = validDocs
+            .map(
+              (p) =>
+                `- ${String(p.title || '')} (${String(p.location || '')}, ${String(
+                  p.sector || ''
+                )}, ${Number(p.capacity_kw ?? p.capacityKw) || 0} kW): ${String(
+                  p.savings_note ?? p.savingsNote ?? ''
+                )}`
+            )
+            .join('\n');
+        }
       }
-    }
 
-    if (eqRes.ok) {
-      const listJson = (await eqRes.json()) as {
-        documents?: Array<{ fields?: Record<string, FirestoreFieldValue> }>;
-      };
-      const docs = (listJson.documents || []).map((d) => decodeFirestoreDoc(d.fields));
-      if (docs.length > 0) {
-        liveEquipmentSummary = docs
-          .map(
-            (e) =>
-              `- ${String(e.name || '')} [${String(e.category || '')}]: PKR ${Number(
-                e.pricePkr || 0
-              ).toLocaleString()} ${String(e.unitLabel || '')} — ${String(
-                e.specHighlight || ''
-              )}`
-          )
-          .join('\n');
+      if (eqRes.ok) {
+        const docs = (await eqRes.json()) as Array<Record<string, unknown>>;
+        if (docs.length > 0) {
+          liveEquipmentSummary = docs
+            .map(
+              (e) =>
+                `- ${String(e.name || '')} [${String(e.category || '')}]: PKR ${Number(
+                  e.price_pkr ?? e.pricePkr ?? 0
+                ).toLocaleString()} ${String(e.unit_label ?? e.unitLabel ?? '')} — ${String(
+                  e.spec_highlight ?? e.specHighlight ?? ''
+                )}`
+            )
+            .join('\n');
+        }
       }
+    } catch {
+      // Fall back cleanly to canonical defaults
     }
-  } catch {
-    // Fall back cleanly to canonical defaults if Firestore REST read times out
   }
 
   const systemInstruction = `You are the official customer support & engineering desk AI agent for ${companyName}.

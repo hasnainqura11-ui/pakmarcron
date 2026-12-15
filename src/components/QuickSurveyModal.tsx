@@ -1,14 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowRight, Check, MessageCircle, X } from 'lucide-react';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { COMPANY_INFO } from '../data/companyData';
 import { soundEngine } from '../utils/soundEngine';
 
 const SESSION_STORAGE_KEY = 'pakmacron_quick_survey_v2';
 
 export function QuickSurveyModal() {
-  const { siteContent, saveQuickLead } = useFirebase();
+  const { siteContent, saveQuickLead } = useSupabase();
   const extras = siteContent.pageExtras;
 
   const [open, setOpen] = useState(false);

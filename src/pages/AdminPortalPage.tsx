@@ -5,9 +5,7 @@ import {
   Briefcase,
   CheckCircle2,
   Cloud,
-  CloudOff,
   CloudUpload,
-  Copy,
   Database,
   Download,
   ExternalLink,
@@ -52,11 +50,11 @@ import {
   type GoogleReviewRecord,
   type SiteContentConfig,
 } from '../data/siteContentDefaults';
-import { useFirebase, type BookingRecord } from '../context/FirebaseContext';
+import { useSupabase, type BookingRecord } from '../context/SupabaseContext';
+import { getAuthUserEmail } from '../supabase';
 import { SmartImage } from '../components/SmartImage';
 import { TransparentLogo } from '../components/TransparentLogo';
 import { soundEngine } from '../utils/soundEngine';
-import firebaseConfig from '../../firebase-applet-config.json';
 
 type AdminTab =
   | 'overview'
@@ -165,13 +163,15 @@ function ImageFieldControl({
 
 export function AdminPortalPage() {
   const {
+    supabaseConfigured,
+    supabaseProjectRef,
+    schemaMissing,
     user,
+    signedInEmail,
     authReady,
     isAdmin,
     isSuperAdmin,
     hasLocalDrafts,
-    demoAuthenticated,
-    demoCredentials,
     siteContent,
     equipment,
     projects,
@@ -182,11 +182,9 @@ export function AdminPortalPage() {
     backupLogs,
     adminEmails,
     accessRequests,
-    signInWithGoogle,
+    signInWithEmail,
+    sendPasswordReset,
     signOutUser,
-    signInDemoAdmin,
-    signOutDemoAdmin,
-    updateDemoCredentials,
     addAdminEmail,
     removeAdminEmail,
     submitAdminAccessRequest,
@@ -194,6 +192,7 @@ export function AdminPortalPage() {
     rejectAccessRequest,
     recheckAdminAccess,
     syncLocalDraftsToCloud,
+    refreshPublicCatalog,
     updateSiteContent,
     deleteQuickLead,
     updateBookingStatus,
@@ -207,7 +206,7 @@ export function AdminPortalPage() {
     uploadImageAsset,
     exportJsonBackup,
     restoreJsonBackup,
-  } = useFirebase();
+  } = useSupabase();
 
   const [tab, setTab] = useState<AdminTab>('overview');
   const [cmsSection, setCmsSection] = useState<CmsSubSection>('home');
@@ -228,15 +227,12 @@ export function AdminPortalPage() {
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
-  const [showSettingsPassword, setShowSettingsPassword] = useState(false);
 
-  // Client Google Email allowlist & access request state
+  // Client Email allowlist & access request state
   const [clientEmailInput, setClientEmailInput] = useState('');
   const [clientLabelInput, setClientLabelInput] = useState('Client Admin');
   const [accessRequestNote, setAccessRequestNote] = useState('');
   const [accessRequestSent, setAccessRequestSent] = useState(false);
-  const [unauthorizedHost, setUnauthorizedHost] = useState('');
-  const [copiedHost, setCopiedHost] = useState('');
 
   // Editable CMS draft state synced with live siteContent + race-free debounced Auto-Save
   const [cmsDraft, setCmsDraft] = useState<SiteContentConfig>(() => siteContent);
@@ -312,10 +308,6 @@ export function AdminPortalPage() {
     return () => window.clearTimeout(timer);
   }, [cmsDirty, cmsDraft, persistCmsSnapshot]);
 
-  // Demo credentials update fields
-  const [newDemoEmail, setNewDemoEmail] = useState(demoCredentials.email);
-  const [newDemoPassword, setNewDemoPassword] = useState(demoCredentials.password);
-
   // Equipment Add/Edit Form state
   const [editingEqId, setEditingEqId] = useState<string | null>(null);
   const [eqName, setEqName] = useState('');
@@ -359,7 +351,7 @@ export function AdminPortalPage() {
 
   const restoreInputRef = useRef<HTMLInputElement | null>(null);
 
-  const hasDashboardAccess = isAdmin || demoAuthenticated;
+  const hasDashboardAccess = isAdmin;
 
   const notify = (msg: string) => {
     setErrorBanner('');
@@ -371,49 +363,38 @@ export function AdminPortalPage() {
     setErrorBanner(err instanceof Error ? err.message : String(err));
   };
 
-  const handleDemoLogin = (e: FormEvent) => {
+  const handleEmailLogin = async (e: FormEvent) => {
     e.preventDefault();
-    const ok = signInDemoAdmin(loginEmail, loginPassword);
-    if (ok) {
+    setErrorBanner('');
+    setStatusBanner('');
+    setBusy(true);
+    try {
+      const signedUser = await signInWithEmail(loginEmail, loginPassword);
       soundEngine.playSuccessChime();
-      notify(
-        isAdmin
-          ? 'Entered Admin Dashboard (Cloud Database connected).'
-          : 'Entered Admin Dashboard in Local Browser Preview mode. Sign in with Google at the top bar to publish changes to live visitors.'
-      );
-    } else {
+      const detected = getAuthUserEmail(signedUser) || loginEmail.trim().toLowerCase();
+      notify(`Signed in as ${detected}. Live Supabase Cloud Database connected.`);
+    } catch (err) {
       soundEngine.playToggleClick(false);
-      notifyError(
-        'Invalid admin email or password. Please verify your credentials or sign in with Google.'
-      );
+      notifyError(err);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setErrorBanner('');
-    setStatusBanner('');
-    setUnauthorizedHost('');
+  const handlePasswordReset = async () => {
+    if (!loginEmail.trim()) {
+      notifyError('Enter your Admin Email address above first, then click Forgot Password.');
+      return;
+    }
+    setBusy(true);
     try {
-      const signedUser = await signInWithGoogle();
-      if (signedUser) {
-        soundEngine.playSuccessChime();
-        notify(`Signed in with Google (${signedUser.email || 'verified'}).`);
-      }
+      await sendPasswordReset(loginEmail);
+      soundEngine.playSuccessChime();
+      notify(`Password reset link sent to "${loginEmail.trim().toLowerCase()}". Check your inbox.`);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('auth/unauthorized-domain')) {
-        const host = typeof window !== 'undefined' ? window.location.hostname : 'www.pakmacron.com';
-        setUnauthorizedHost(host);
-        notifyError(
-          `Domain "${host}" needs to be added once in Firebase Console → Authentication → Settings → Authorized domains before Google Sign-In works on this domain.`
-        );
-      } else if (msg.includes('auth/popup-blocked')) {
-        notifyError(
-          'Sign-in popup was blocked by the browser. Please allow popups for this site and try again.'
-        );
-      } else if (!msg.includes('auth/popup-closed-by-user')) {
-        notifyError(err);
-      }
+      notifyError(err);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -424,8 +405,8 @@ export function AdminPortalPage() {
       soundEngine.playSuccessChime();
       notify(
         syncedItems > 0
-          ? `Pushed ${syncedItems} local preview change(s) to Live Cloud Firestore.`
-          : 'All local edits are now synced with Live Cloud Firestore.'
+          ? `Pushed ${syncedItems} local preview change(s) to Live Supabase Database.`
+          : 'All local edits are now synced with Live Supabase Database.'
       );
     } catch (err) {
       notifyError(err);
@@ -470,7 +451,8 @@ export function AdminPortalPage() {
       await submitAdminAccessRequest(accessRequestNote);
       soundEngine.playSuccessChime();
       setAccessRequestSent(true);
-      notify(`Access request sent for "${user?.email}". Owner can approve it in Backup & Access.`);
+      const acct = signedInEmail || getAuthUserEmail(user) || 'your account';
+      notify(`Access request sent for "${acct}". Owner can approve it in Backup & Access.`);
     } catch (err) {
       notifyError(err);
     } finally {
@@ -508,13 +490,14 @@ export function AdminPortalPage() {
     setBusy(true);
     try {
       const granted = await recheckAdminAccess();
+      const acct = signedInEmail || getAuthUserEmail(user) || user?.id || 'your account';
       if (granted) {
         soundEngine.playSuccessChime();
-        notify(`Live Cloud editing unlocked for "${user?.email}".`);
+        notify(`Live Cloud editing unlocked for "${acct}".`);
       } else {
         soundEngine.playToggleClick(false);
         notify(
-          `Still waiting for owner approval for "${user?.email}". Owner can click Approve Access in Backup & Access.`
+          `Still waiting for owner approval for "${acct}". Owner can click Approve Access in Backup & Access.`
         );
       }
     } catch (err) {
@@ -565,7 +548,7 @@ export function AdminPortalPage() {
     setUploadingField('proj-gallery');
     setErrorBanner('');
     const uploadedRefs: string[] = [];
-    let lastMode: 'storage' | 'firestore-media' | 'local-preview' = 'local-preview';
+    let lastMode: 'storage' | 'supabase-media' | 'local-preview' = 'local-preview';
     try {
       for (let i = 0; i < list.length; i++) {
         setBulkUploadProgress(`Uploading ${i + 1} / ${list.length}...`);
@@ -599,7 +582,7 @@ export function AdminPortalPage() {
       notify(
         mode === 'cloud'
           ? 'All website pages & photos saved permanently to Live Cloud Database.'
-          : 'Saved changes locally in this browser. Sign in with Google to save to Live Cloud Database.'
+          : 'Changes saved locally. Sign in with an authorized account to publish to Live Cloud Database.'
       );
     } catch (err) {
       notifyError(err);
@@ -964,8 +947,8 @@ export function AdminPortalPage() {
                   Authorized Access Only
                 </p>
                 <p className="text-slate-300 leading-relaxed">
-                  Sign in with your verified Pak Macron administrator email & password or authorized
-                  Google account.
+                  Sign in with your authorized Pak Macron administrator Email &amp; Password to edit
+                  and publish directly to the live website.
                 </p>
               </div>
 
@@ -991,62 +974,48 @@ export function AdminPortalPage() {
               </div>
             )}
 
-            {unauthorizedHost && (
-              <div className="rounded-xl bg-amber-50 border border-amber-300 p-4 text-xs text-amber-950 space-y-3">
-                <div className="space-y-1">
-                  <p className="font-bold text-amber-900">
-                    One-Time Domain Verification Required in Firebase
-                  </p>
-                  <p className="leading-relaxed text-amber-900/90">
-                    Click the Firebase link below (using your Firebase Console owner account), go to{' '}
-                    <strong>Authorized domains</strong> → <strong>Add domain</strong>, and add both
-                    domains shown here:
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {[
-                    unauthorizedHost,
-                    unauthorizedHost.startsWith('www.')
-                      ? unauthorizedHost.replace(/^www\./, '')
-                      : `www.${unauthorizedHost}`,
-                  ]
-                    .filter((v, i, a) => Boolean(v) && a.indexOf(v) === i)
-                    .map((domainItem) => (
-                      <button
-                        key={domainItem}
-                        type="button"
-                        onClick={() => {
-                          void navigator.clipboard?.writeText(domainItem);
-                          setCopiedHost(domainItem);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-amber-300 font-mono text-[11px] font-semibold text-slate-900 hover:bg-amber-100 cursor-pointer"
-                      >
-                        <span>{domainItem}</span>
-                        <Copy className="w-3 h-3 text-amber-700" />
-                        {copiedHost === domainItem && (
-                          <span className="text-[10px] text-emerald-700 font-sans font-bold">
-                            Copied
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+            {!supabaseConfigured && (
+              <div className="rounded-xl bg-amber-50 border border-amber-300 p-4 text-xs text-amber-950 space-y-2">
+                <p className="font-bold text-amber-900">
+                  Supabase Connection Pending
+                </p>
+                <p className="leading-relaxed text-amber-900/90">
+                  Configure <span className="font-mono font-semibold">VITE_SUPABASE_URL</span> and{' '}
+                  <span className="font-mono font-semibold">VITE_SUPABASE_ANON_KEY</span> in your
+                  environment variables and run <span className="font-mono font-semibold">supabase/schema.sql</span>{' '}
+                  to activate Live Cloud database editing and Email/Password authentication.
+                </p>
+              </div>
+            )}
+
+            {supabaseConfigured && schemaMissing && (
+              <div className="rounded-xl bg-amber-50 border border-amber-300 p-4 text-xs text-amber-950 space-y-2.5">
+                <p className="font-bold text-amber-900">
+                  One-Time Setup: Run SQL Tables Script in Supabase
+                </p>
+                <p className="leading-relaxed text-amber-900/90">
+                  Supabase project <span className="font-mono font-semibold">{supabaseProjectRef}</span> is connected,
+                  but database tables have not been created yet. Open Supabase SQL Editor, paste and run{' '}
+                  <span className="font-mono font-semibold">supabase/schema.sql</span>, then click Re-check Tables.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
                   <a
-                    href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`}
+                    href={`https://supabase.com/dashboard/project/${supabaseProjectRef || '_'}/sql/new`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0057A8] hover:bg-[#004487] text-white text-[11px] font-bold transition-colors"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    Open Firebase Authorized Domains
+                    Open Supabase SQL Editor
                   </a>
                   <button
                     type="button"
-                    onClick={() => void handleGoogleSignIn()}
-                    className="px-3 py-2 rounded-lg border border-amber-400 bg-white hover:bg-amber-100 text-[11px] font-semibold text-amber-950 cursor-pointer"
+                    disabled={busy}
+                    onClick={() => void refreshPublicCatalog()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
                   >
-                    Retry Google Sign-In
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Re-check Tables
                   </button>
                 </div>
               </div>
@@ -1056,83 +1025,76 @@ export function AdminPortalPage() {
               <p className="text-sm text-slate-500">Initializing workspace...</p>
             ) : (
               <>
-                {user && !isAdmin && (
-                  <form
-                    onSubmit={(e) => void handleSendAccessRequest(e)}
-                    className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-950 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="space-y-1">
-                        <p>
-                          Signed in as <strong className="font-mono">{user.email}</strong>. This Gmail is not authorized for Live Cloud editing yet—your sign-in attempt is logged for the site owner.
-                        </p>
-                        <p className="text-[11px] text-amber-900/90">
-                          <strong>How to connect:</strong> 1) Owner signs in with their primary Gmail and approves <span className="font-mono">{user.email}</span> under <strong>Backup &amp; Access</strong> → 2) Click <strong>Check Access Now</strong> below.
-                        </p>
+                {user && !isAdmin && (() => {
+                  const displayAccount =
+                    signedInEmail || getAuthUserEmail(user) || user.id;
+                  return (
+                    <form
+                      onSubmit={(e) => void handleSendAccessRequest(e)}
+                      className="rounded-xl bg-amber-50 border border-amber-200 p-4 text-xs text-amber-950 space-y-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="space-y-1">
+                          <p>
+                            Signed in as <strong className="font-mono">{displayAccount}</strong>.{' '}
+                            This email is not authorized for Live Cloud editing yet—your sign-in
+                            attempt is logged for the site owner.
+                          </p>
+                          <p className="text-[11px] text-amber-900/90">
+                            <strong>How to connect:</strong> 1) Primary owner approves{' '}
+                            <span className="font-mono">{displayAccount}</span> under{' '}
+                            <strong>Backup &amp; Access</strong> → 2) Click{' '}
+                            <strong>Check Access Now</strong> below.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => void signOutUser()}
+                          className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-[11px] font-semibold cursor-pointer shrink-0"
+                        >
+                          Switch Account
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void signOutUser()}
-                        className="px-3 py-1.5 rounded-lg bg-amber-900 text-white text-[11px] font-semibold cursor-pointer shrink-0"
-                      >
-                        Switch Google Account
-                      </button>
-                    </div>
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        value={accessRequestNote}
-                        onChange={(e) => setAccessRequestNote(e.target.value)}
-                        placeholder="Optional note (e.g. Pak Macron Client Editor)"
-                        className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900"
-                      />
-                      <button
-                        type="submit"
-                        disabled={busy}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#0057A8] hover:bg-[#004487] text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                      >
-                        {accessRequestSent ? 'Request Sent' : 'Request Edit Access'}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleRecheckAccess()}
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        Check Access Now
-                      </button>
-                    </div>
-                  </form>
-                )}
+
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={accessRequestNote}
+                          onChange={(e) => setAccessRequestNote(e.target.value)}
+                          placeholder="Optional note (e.g. Pak Macron Client Editor)"
+                          className="flex-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs text-slate-900"
+                        />
+                        <button
+                          type="submit"
+                          disabled={busy}
+                          className="px-3.5 py-1.5 rounded-lg bg-[#0057A8] hover:bg-[#004487] text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          {accessRequestSent ? 'Request Sent' : 'Request Edit Access'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRecheckAccess()}
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          Check Access Now
+                        </button>
+                      </div>
+                    </form>
+                  );
+                })()}
 
                 <div>
                   <h2 className="text-xl font-display font-bold text-slate-900">
-                    Sign In to Admin Workspace
+                    Sign In to Live Admin Workspace
                   </h2>
                   <p className="text-xs text-slate-500 mt-1">
-                    Use <strong>Google Sign-In</strong> to edit and publish directly to the Live Cloud website. Email &amp; Password below is only for offline browser preview.
+                    Enter your authorized <strong>Admin Email &amp; Password</strong>. Every change you make saves directly to the Live Cloud website.
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => void handleGoogleSignIn()}
-                  className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
-                >
-                  <LogIn className="w-4 h-4" />
-                  Sign in with Google (Live Website Edits)
-                </button>
-
-                <div className="relative flex items-center py-1">
-                  <div className="flex-grow border-t border-slate-300" />
-                  <span className="px-3 text-[11px] font-medium text-slate-400">
-                    OR OFFLINE PREVIEW ONLY (NOT LIVE)
-                  </span>
-                  <div className="flex-grow border-t border-slate-300" />
-                </div>
-
-                <form onSubmit={handleDemoLogin} className="space-y-3.5">
+                <form onSubmit={(e) => void handleEmailLogin(e)} className="space-y-3.5">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Admin Email
@@ -1141,16 +1103,26 @@ export function AdminPortalPage() {
                       type="email"
                       required
                       autoComplete="username"
-                      placeholder="admin@pakmacron.pk"
+                      placeholder="Enter authorized admin email"
                       value={loginEmail}
                       onChange={(e) => setLoginEmail(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Password
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Password
+                      </label>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void handlePasswordReset()}
+                        className="text-[11px] font-semibold text-[#0057A8] hover:underline cursor-pointer"
+                      >
+                        Forgot Password?
+                      </button>
+                    </div>
                     <div className="relative">
                       <input
                         type={showLoginPassword ? 'text' : 'password'}
@@ -1173,9 +1145,11 @@ export function AdminPortalPage() {
                   </div>
                   <button
                     type="submit"
-                    className="w-full py-3 rounded-xl bg-[#12161E] hover:bg-black text-white text-xs font-bold transition-colors cursor-pointer"
+                    disabled={busy}
+                    className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold transition-colors cursor-pointer shadow-sm"
                   >
-                    Enter Admin Dashboard
+                    <LogIn className="w-4 h-4" />
+                    {busy ? 'Signing In...' : 'Sign In & Connect Live'}
                   </button>
                 </form>
               </>
@@ -1303,12 +1277,11 @@ export function AdminPortalPage() {
                   <ArrowLeft className="w-3.5 h-3.5" />
                   Back to Website
                 </Link>
-                <button
-                  type="button"
-                  onClick={() => {
-                    signOutDemoAdmin();
-                    if (user) void signOutUser();
-                  }}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (user) void signOutUser();
+                    }}
                   className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs text-slate-300 transition-colors"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -1367,20 +1340,23 @@ export function AdminPortalPage() {
                     PM
                   </div>
                   <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 max-w-[150px] truncate">
-                    {user?.email || demoCredentials.email}
+                    {signedInEmail || getAuthUserEmail(user) || 'Admin'}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Persistent Cloud vs Local Database Connection Bar */}
-            {isAdmin ? (
+            {/* Persistent Cloud Database Connection Bar */}
+            {isAdmin && (
               <div className="rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 text-xs text-emerald-950 dark:text-emerald-200">
                   <Cloud className="w-4 h-4 text-emerald-600 shrink-0" />
                   <span>
-                    <strong>Live Cloud Database Connected</strong> · Signed in as{' '}
-                    <span className="font-mono">{user?.email}</span>. Every photo and text update saves permanently for all website visitors.
+                    <strong>Live Supabase Cloud Connected</strong> · Signed in as{' '}
+                    <span className="font-mono">
+                      {signedInEmail || getAuthUserEmail(user) || user?.id}
+                    </span>
+                    . Every photo and text update saves permanently for all website visitors.
                   </span>
                 </div>
                 {hasLocalDrafts && (
@@ -1395,42 +1371,33 @@ export function AdminPortalPage() {
                   </button>
                 )}
               </div>
-            ) : (
-              <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            )}
+
+            {isAdmin && schemaMissing && (
+              <div className="rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 text-xs text-amber-950 dark:text-amber-100">
-                  <CloudOff className="w-4 h-4 text-amber-600 shrink-0" />
+                  <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>
-                    {user ? (
-                      <>
-                        Signed in as <strong className="font-mono">{user.email}</strong> (not authorized for Live Cloud writes yet). Edits right now stay in <strong>Local Browser Preview</strong> only.
-                      </>
-                    ) : (
-                      <>
-                        <strong>Local Browser Preview Mode</strong> · Email &amp; password edits only stay in this browser. Connect an authorized Google Admin account to save live for all visitors.
-                      </>
-                    )}
+                    <strong>Database Tables Pending:</strong> Run <span className="font-mono">supabase/schema.sql</span> in Supabase SQL Editor so live saves store permanently.
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {user ? (
-                    <button
-                      type="button"
-                      onClick={() => void signOutUser()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-900 hover:bg-black text-white text-xs font-bold cursor-pointer whitespace-nowrap"
-                    >
-                      <LogOut className="w-3.5 h-3.5" />
-                      Switch Google Account
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void handleGoogleSignIn()}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
-                    >
-                      <LogIn className="w-3.5 h-3.5" />
-                      Connect Live Cloud (Google)
-                    </button>
-                  )}
+                  <a
+                    href={`https://supabase.com/dashboard/project/${supabaseProjectRef || '_'}/sql/new`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Open SQL Editor
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void refreshPublicCatalog()}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Re-check
+                  </button>
                 </div>
               </div>
             )}
@@ -1440,7 +1407,7 @@ export function AdminPortalPage() {
                 <div className="flex items-center gap-2.5 text-xs text-sky-950 dark:text-sky-100">
                   <UserPlus className="w-4 h-4 text-[#0057A8] dark:text-[#F0AC00] shrink-0" />
                   <span>
-                    <strong>{pendingAccessRequests.length} Client Google Login Request(s):</strong>{' '}
+                    <strong>{pendingAccessRequests.length} Client Login Request(s):</strong>{' '}
                     <span className="font-mono">
                       {pendingAccessRequests.map((r) => r.email).join(', ')}
                     </span>
@@ -4111,16 +4078,16 @@ export function AdminPortalPage() {
                   </button>
                 </div>
 
-                {/* Authorized Client Google Accounts for Live Cloud Database */}
+                {/* Authorized Client Accounts for Live Cloud Database */}
                 <div className="lg:col-span-12 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h2 className="text-base font-display font-bold flex items-center gap-2">
                         <UserCheck className="w-4 h-4 text-[#0057A8] dark:text-[#F0AC00]" />
-                        Authorized Client Google Accounts (Live Cloud Database)
+                        Authorized Client Admin Accounts (Live Cloud Database)
                       </h2>
                       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                        Only authorized Google accounts write changes directly to Firebase Firestore so updates appear permanently for every visitor.
+                        Only authorized accounts below can edit and save changes directly to the Live Cloud database for every website visitor.
                       </p>
                     </div>
                     {isAdmin && hasLocalDrafts && (
@@ -4143,16 +4110,16 @@ export function AdminPortalPage() {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
                             <Mail className="w-3.5 h-3.5 text-[#0057A8] dark:text-[#F0AC00]" />
-                            Client Google Login Attempts &amp; Access Requests ({accessRequests.length})
+                            Client Login Attempts &amp; Access Requests ({accessRequests.length})
                           </h3>
                           <span className="text-[11px] text-slate-500">
-                            Every non-admin Gmail that signs in at /admin is recorded here
+                            Every unapproved verified email that signs in at /admin is recorded here
                           </span>
                         </div>
 
                         {accessRequests.length === 0 ? (
                           <p className="text-xs text-slate-500">
-                            No unauthorized client Google sign-in attempts recorded yet.
+                            No unauthorized client sign-in attempts recorded yet.
                           </p>
                         ) : (
                           <div className="divide-y divide-slate-200 dark:divide-slate-700 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900">
@@ -4217,14 +4184,14 @@ export function AdminPortalPage() {
                           required
                           value={clientEmailInput}
                           onChange={(e) => setClientEmailInput(e.target.value)}
-                          placeholder="Client or 2nd test Gmail (e.g. client@gmail.com)"
+                          placeholder="Client Admin Email (e.g. client@pakmacron.com)"
                           className="sm:col-span-5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
                         />
                         <input
                           type="text"
                           value={clientLabelInput}
                           onChange={(e) => setClientLabelInput(e.target.value)}
-                          placeholder="Label (e.g. Client Director or Test Gmail)"
+                          placeholder="Label (e.g. Client Director)"
                           className="sm:col-span-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
                         />
                         <button
@@ -4233,7 +4200,7 @@ export function AdminPortalPage() {
                           className="sm:col-span-3 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold cursor-pointer"
                         >
                           <UserPlus className="w-3.5 h-3.5" />
-                          Authorize Client Gmail
+                          Authorize Client Email
                         </button>
                       </form>
 
@@ -4292,71 +4259,53 @@ export function AdminPortalPage() {
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
-                      <span>
-                        {isAdmin
-                          ? `Connected as authorized Cloud Admin (${user?.email}). Only the owner Google accounts can add or remove other Gmail addresses.`
-                          : 'Sign in with your owner Google account (hasnainqura11@gmail.com, hasnainali.hasnainq11@gmail.com, or hasnainaliqura@gmail.com) to authorize client Gmail accounts for Live Cloud editing.'}
-                      </span>
-                      {!isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => void handleGoogleSignIn()}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold cursor-pointer"
-                        >
-                          <LogIn className="w-3.5 h-3.5" />
-                          Sign in with Google
-                        </button>
-                      )}
-                    </div>
-                  )}
+                      <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 p-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600 dark:text-slate-300">
+                        <span>
+                          {isAdmin
+                            ? `Connected as authorized Cloud Admin (${signedInEmail || getAuthUserEmail(user) || user?.id}). Only primary owner accounts can add or remove other admin emails.`
+                            : 'Sign in with a primary owner email account to authorize client admin emails for Live Cloud editing.'}
+                        </span>
+                      </div>
+                    )}
                 </div>
 
                 <div className="lg:col-span-6 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4">
                   <h2 className="text-base font-display font-bold flex items-center gap-2">
                     <KeyRound className="w-4 h-4 text-[#0057A8] dark:text-[#F0AC00]" />
-                    Local Preview Login Credentials
+                    Manage Client Login Passwords
                   </h2>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Used only for offline/preview access on this browser. For live website publishing across all devices, use Authorized Google Sign-In above.
+                  <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                    Add or reset client Email &amp; Password logins in your Supabase Dashboard → Authentication → Users, and make sure their email is authorized in the list above.
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="email"
-                      value={newDemoEmail}
-                      onChange={(e) => setNewDemoEmail(e.target.value)}
-                      placeholder="Admin Email"
-                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs"
-                    />
-                    <div className="relative">
-                      <input
-                        type={showSettingsPassword ? 'text' : 'password'}
-                        value={newDemoPassword}
-                        onChange={(e) => setNewDemoPassword(e.target.value)}
-                        placeholder="Admin Password"
-                        className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 pl-3 pr-9 py-2 text-xs font-mono"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowSettingsPassword((prev) => !prev)}
-                        aria-label={showSettingsPassword ? 'Hide password' : 'Show password'}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
-                      >
-                        {showSettingsPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
+                  <div className="flex flex-wrap gap-2.5">
+                    <a
+                      href={`https://supabase.com/dashboard/project/${supabaseProjectRef || '_'}/auth/users`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0057A8] hover:bg-[#004487] text-white text-xs font-bold transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Manage Users in Supabase
+                    </a>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        const target = signedInEmail || getAuthUserEmail(user);
+                        if (!target) return;
+                        void sendPasswordReset(target)
+                          .then(() => {
+                            soundEngine.playSuccessChime();
+                            notify(`Password reset email sent to "${target}".`);
+                          })
+                          .catch((err) => notifyError(err));
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      Send Password Reset to My Email
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      updateDemoCredentials(newDemoEmail, newDemoPassword);
-                      soundEngine.playSuccessChime();
-                      notify('Updated local preview email & password.');
-                    }}
-                    className="px-4 py-2 rounded-xl bg-[#12161E] dark:bg-white text-white dark:text-[#12161E] text-xs font-semibold cursor-pointer"
-                  >
-                    Save Local Credentials
-                  </button>
                 </div>
 
                 {backupLogs.length > 0 && (

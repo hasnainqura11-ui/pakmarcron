@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { COMPANY_INFO } from '../data/companyData';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 
 export function PrivacyPolicyPage() {
-  const { siteContent } = useFirebase();
+  const { siteContent } = useSupabase();
   const extras = siteContent.pageExtras;
   const whatsappHref = `https://wa.me/${siteContent.whatsappDigits || COMPANY_INFO.whatsappDigits}`;
 
@@ -62,14 +62,13 @@ export function PrivacyPolicyPage() {
 
           <article className="space-y-2.5">
             <h2 className="text-lg font-display font-bold text-slate-900">
-              2. Google Sign-In & Saved Quotes
+              2. Portal Authentication &amp; Saved Quotes
             </h2>
             <p className="text-sm leading-relaxed text-slate-600">
               Browsing the website, calculating solar system sizes, and submitting survey or contact
-              requests do not require an account. If you choose to sign in using Google
-              Authentication (for example, to save custom sizing calculations or access authorized
-              company portal features), we receive only your verified account identifier, display
-              name, and email address from Google for authentication and access control.
+              requests do not require creating a user account. Administrator access to the Pak
+              Macron management workspace uses authorized Email &amp; Password authentication, where
+              only authorized administrator identifiers and emails are verified for access control.
             </p>
           </article>
 
@@ -96,9 +95,10 @@ export function PrivacyPolicyPage() {
               4. Automated Support Chat & Cloud Infrastructure
             </h2>
             <p className="text-sm leading-relaxed text-slate-600">
-              Bookings, inquiries, and site configuration are stored using Google Firebase Cloud
-              infrastructure with role-restricted access controls so only authorized Pak Macron
-              personnel can review submitted client bookings and inquiries. Questions submitted in the
+              Bookings, inquiries, and site configuration are stored using managed Supabase Cloud
+              PostgreSQL infrastructure with row-level security controls so only authorized Pak
+              Macron personnel can review submitted client bookings and inquiries. Questions
+              submitted in the
               optional automated website support widget are processed solely to provide immediate
               answers about Pak Macron solar services, equipment, and offices; please avoid sharing
               sensitive passwords or financial credentials in chat messages.

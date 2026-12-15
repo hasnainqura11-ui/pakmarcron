@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ExternalLink, MessageCircle, MessageSquareText, Send, X } from 'lucide-react';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { COMPANY_INFO } from '../data/companyData';
 import { soundEngine } from '../utils/soundEngine';
 
@@ -25,7 +25,7 @@ function getNowLabel(): string {
 }
 
 export function AgentChatWidget() {
-  const { siteContent } = useFirebase();
+  const { siteContent } = useSupabase();
   const extras = siteContent.pageExtras;
 
   const [open, setOpen] = useState(false);

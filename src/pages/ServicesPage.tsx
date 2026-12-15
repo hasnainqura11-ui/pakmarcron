@@ -1,13 +1,13 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { ArrowRight, Check, Wrench } from 'lucide-react';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { SmartImage } from '../components/SmartImage';
 import { soundEngine } from '../utils/soundEngine';
 
 export function ServicesPage() {
-  const { siteContent } = useFirebase();
+  const { siteContent } = useSupabase();
   const { openBookingModal } = useBookingModal();
   const extras = siteContent.pageExtras;
 

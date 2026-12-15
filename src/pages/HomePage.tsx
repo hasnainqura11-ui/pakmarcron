@@ -17,7 +17,7 @@ import { SolarCalculatorSuite } from '../components/SolarCalculatorSuite';
 import { AppointmentBookingForm } from '../components/AppointmentBookingForm';
 import { ProjectDetailModal } from '../components/ProjectDetailModal';
 import { SmartImage } from '../components/SmartImage';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { soundEngine } from '../utils/soundEngine';
 
@@ -46,7 +46,7 @@ const TILT_STYLES = [
 ];
 
 export function HomePage() {
-  const { siteContent, projects, reviews } = useFirebase();
+  const { siteContent, projects, reviews } = useSupabase();
   const { openBookingModal } = useBookingModal();
 
   // Hero circular orbital mode

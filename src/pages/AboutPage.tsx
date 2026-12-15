@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { ArrowRight, Building2, CheckCircle2, Clock, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { BRAND_ASSETS, COMPANY_INFO } from '../data/companyData';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { SmartImage } from '../components/SmartImage';
 import { soundEngine } from '../utils/soundEngine';
@@ -68,7 +68,7 @@ const INSTITUTIONAL_HIGHLIGHTS = [
 ];
 
 export function AboutPage() {
-  const { siteContent } = useFirebase();
+  const { siteContent } = useSupabase();
   const { openBookingModal } = useBookingModal();
   const extras = siteContent.pageExtras;
   const whatsappHref = `https://wa.me/${siteContent.whatsappDigits || COMPANY_INFO.whatsappDigits}`;

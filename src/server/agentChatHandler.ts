@@ -1,7 +1,4 @@
 import { GoogleGenAI, type Content } from '@google/genai';
-import fs from 'fs';
-import path from 'path';
-import firebaseAppletConfig from '../../firebase-applet-config.json';
 import {
   DEFAULT_AGENT_TRAINING_PROMPT,
   DEFAULT_SITE_CONTENT,
@@ -13,72 +10,22 @@ export interface AgentChatTurn {
   text: string;
 }
 
-interface FirestoreFieldValue {
-  stringValue?: string;
-  integerValue?: string;
-  doubleValue?: number;
-  booleanValue?: boolean;
-  arrayValue?: { values?: FirestoreFieldValue[] };
-  mapValue?: { fields?: Record<string, FirestoreFieldValue> };
-}
-
-function decodeFirestoreValue(val: FirestoreFieldValue | undefined): unknown {
-  if (!val) return undefined;
-  if (val.stringValue !== undefined) return val.stringValue;
-  if (val.integerValue !== undefined) return Number(val.integerValue);
-  if (val.doubleValue !== undefined) return Number(val.doubleValue);
-  if (val.booleanValue !== undefined) return val.booleanValue;
-  if (val.arrayValue) {
-    return (val.arrayValue.values || []).map((v) => decodeFirestoreValue(v));
-  }
-  if (val.mapValue) {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(val.mapValue.fields || {})) {
-      out[k] = decodeFirestoreValue(v);
-    }
-    return out;
-  }
-  return undefined;
-}
-
-function decodeFirestoreDoc(fields?: Record<string, FirestoreFieldValue>): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  if (!fields) return out;
-  for (const [k, v] of Object.entries(fields)) {
-    out[k] = decodeFirestoreValue(v);
-  }
-  return out;
-}
-
 let cachedContext: { expiresAt: number; systemInstruction: string } | null = null;
 
-function readFirebaseConfig(): { projectId: string; firestoreDatabaseId: string } | null {
-  try {
-    const bundled = firebaseAppletConfig as {
-      projectId?: string;
-      firestoreDatabaseId?: string;
-    };
-    if (bundled?.projectId) {
-      return {
-        projectId: bundled.projectId,
-        firestoreDatabaseId: bundled.firestoreDatabaseId || '(default)',
-      };
-    }
+const PUBLIC_SUPABASE_URL = 'https://sqlzmrheoyiuelzjgkfh.supabase.co';
+const PUBLIC_SUPABASE_KEY = 'sb_publishable_K4g-9LnhVWEtaqUR5CLTbQ_OpmqpdF6';
 
-    const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-    if (!fs.existsSync(cfgPath)) return null;
-    const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf-8')) as {
-      projectId?: string;
-      firestoreDatabaseId?: string;
-    };
-    if (!raw.projectId) return null;
-    return {
-      projectId: raw.projectId,
-      firestoreDatabaseId: raw.firestoreDatabaseId || '(default)',
-    };
-  } catch {
-    return null;
-  }
+function readSupabaseRestConfig(): { url: string; anonKey: string } | null {
+  const url = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || PUBLIC_SUPABASE_URL)
+    .trim()
+    .replace(/\/+$/, '');
+  const anonKey = (
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    PUBLIC_SUPABASE_KEY
+  ).trim();
+  if (!url || !anonKey) return null;
+  return { url, anonKey };
 }
 
 async function buildLiveSystemInstruction(): Promise<string> {
@@ -103,28 +50,36 @@ async function buildLiveSystemInstruction(): Promise<string> {
     (s) => `- ${s.title} (${s.typicalCapacity}): ${s.summary}`
   ).join('\n');
 
-  const cfg = readFirebaseConfig();
+  const cfg = readSupabaseRestConfig();
   if (cfg) {
-    const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      cfg.projectId
-    )}/databases/${encodeURIComponent(cfg.firestoreDatabaseId)}/documents`;
+    const headers: Record<string, string> = {
+      apikey: cfg.anonKey,
+    };
+    if (cfg.anonKey.startsWith('eyJ')) {
+      headers.Authorization = `Bearer ${cfg.anonKey}`;
+    }
 
     try {
       const [siteRes, projRes, eqRes] = await Promise.all([
-        fetch(`${baseUrl}/siteContent/main`, { signal: AbortSignal.timeout(2500) }),
-        fetch(`${baseUrl}/projects?pageSize=40`, { signal: AbortSignal.timeout(2500) }),
-        fetch(`${baseUrl}/equipment?pageSize=40`, { signal: AbortSignal.timeout(2500) }),
+        fetch(`${cfg.url}/rest/v1/site_content?id=eq.main&select=content&limit=1`, {
+          headers,
+          signal: AbortSignal.timeout(2500),
+        }),
+        fetch(
+          `${cfg.url}/rest/v1/projects?select=id,title,location,sector,capacity_kw,savings_note&limit=40`,
+          { headers, signal: AbortSignal.timeout(2500) }
+        ),
+        fetch(
+          `${cfg.url}/rest/v1/equipment?select=name,category,price_pkr,unit_label,spec_highlight&limit=40`,
+          { headers, signal: AbortSignal.timeout(2500) }
+        ),
       ]);
 
       if (siteRes.ok) {
-        const docJson = (await siteRes.json()) as { fields?: Record<string, FirestoreFieldValue> };
-        const siteData = decodeFirestoreDoc(docJson.fields);
-        const extras = (siteData.pageExtras as Record<string, unknown> | undefined) || {};
-        const synced =
-          extras.profileSyncedPdf === true ||
-          siteData.companyName !== 'Pak Macron Engineering Pvt Ltd';
-
-        if (synced) {
+        const rows = (await siteRes.json()) as Array<{ content?: Record<string, unknown> }>;
+        const siteData = rows[0]?.content;
+        if (siteData && typeof siteData === 'object') {
+          const extras = (siteData.pageExtras as Record<string, unknown> | undefined) || {};
           if (typeof siteData.companyName === 'string' && siteData.companyName.trim()) {
             companyName = siteData.companyName.trim();
           }
@@ -164,9 +119,7 @@ async function buildLiveSystemInstruction(): Promise<string> {
       }
 
       if (projRes.ok) {
-        const listJson = (await projRes.json()) as {
-          documents?: Array<{ fields?: Record<string, FirestoreFieldValue> }>;
-        };
+        const docs = (await projRes.json()) as Array<Record<string, unknown>>;
         const legacyIds = new Set([
           'tufail-colony-villa',
           'mashabrum-lodge',
@@ -175,41 +128,38 @@ async function buildLiveSystemInstruction(): Promise<string> {
           'hussainabad-irrigation',
           'satellite-town-home',
         ]);
-        const docs = (listJson.documents || [])
-          .map((d) => decodeFirestoreDoc(d.fields))
-          .filter((d) => typeof d.id === 'string' && !legacyIds.has(d.id));
-        if (docs.length > 0) {
-          liveProjectsSummary = docs
+        const validDocs = docs.filter((d) => typeof d.id === 'string' && !legacyIds.has(d.id));
+        if (validDocs.length > 0) {
+          liveProjectsSummary = validDocs
             .map(
               (p) =>
                 `- ${String(p.title || '')} (${String(p.location || '')}, ${String(
                   p.sector || ''
-                )}, ${Number(p.capacityKw) || 0} kW): ${String(p.savingsNote || '')}`
+                )}, ${Number(p.capacity_kw ?? p.capacityKw) || 0} kW): ${String(
+                  p.savings_note ?? p.savingsNote ?? ''
+                )}`
             )
             .join('\n');
         }
       }
 
       if (eqRes.ok) {
-        const listJson = (await eqRes.json()) as {
-          documents?: Array<{ fields?: Record<string, FirestoreFieldValue> }>;
-        };
-        const docs = (listJson.documents || []).map((d) => decodeFirestoreDoc(d.fields));
+        const docs = (await eqRes.json()) as Array<Record<string, unknown>>;
         if (docs.length > 0) {
           liveEquipmentSummary = docs
             .map(
               (e) =>
                 `- ${String(e.name || '')} [${String(e.category || '')}]: PKR ${Number(
-                  e.pricePkr || 0
-                ).toLocaleString()} ${String(e.unitLabel || '')} — ${String(
-                  e.specHighlight || ''
+                  e.price_pkr ?? e.pricePkr ?? 0
+                ).toLocaleString()} ${String(e.unit_label ?? e.unitLabel ?? '')} — ${String(
+                  e.spec_highlight ?? e.specHighlight ?? ''
                 )}`
             )
             .join('\n');
         }
       }
     } catch {
-      // Fall back cleanly to canonical defaults if Firestore REST read times out
+      // Fall back cleanly to canonical defaults if Supabase REST read times out
     }
   }
 

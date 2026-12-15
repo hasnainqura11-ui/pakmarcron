@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, Calendar, Images, MapPin } from 'lucide-react';
 import { type ProjectCase } from '../data/companyData';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { SmartImage } from '../components/SmartImage';
 import { ProjectDetailModal } from '../components/ProjectDetailModal';
@@ -12,7 +12,7 @@ const SECTORS = ['All', 'Residential', 'Commercial', 'Industrial'] as const;
 export function ProjectsPage() {
   const [sector, setSector] = useState<string>('All');
   const [selectedProject, setSelectedProject] = useState<ProjectCase | null>(null);
-  const { projects, siteContent } = useFirebase();
+  const { projects, siteContent } = useSupabase();
   const { openBookingModal } = useBookingModal();
 
   const filtered =

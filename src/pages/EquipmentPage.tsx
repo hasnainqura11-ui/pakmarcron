@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { MessageCircle, Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { type EquipmentProduct } from '../data/companyData';
 import { useOrderCart } from '../context/OrderCartContext';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { SmartImage } from '../components/SmartImage';
 import { soundEngine } from '../utils/soundEngine';
@@ -11,7 +11,7 @@ const CATEGORIES = ['All', 'Solar Panels', 'Inverters', 'Batteries', 'Mounting &
 
 export function EquipmentPage() {
   const [category, setCategory] = useState<string>('All');
-  const { equipment, siteContent } = useFirebase();
+  const { equipment, siteContent } = useSupabase();
   const { openBookingModal } = useBookingModal();
   const { items, addItem, updateQty, removeItem, totalPkr, totalItems } = useOrderCart();
 

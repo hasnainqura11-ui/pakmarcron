@@ -3,7 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ArrowUpRight, MapPin, Menu, ShoppingBag, X } from 'lucide-react';
 import { COMPANY_INFO } from '../data/companyData';
 import { useOrderCart } from '../context/OrderCartContext';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { TransparentLogo } from './TransparentLogo';
 import { AgentChatWidget } from './AgentChatWidget';
@@ -13,7 +13,7 @@ import { soundEngine } from '../utils/soundEngine';
 export function SiteLayout({ children }: { children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { totalItems } = useOrderCart();
-  const { siteContent } = useFirebase();
+  const { siteContent } = useSupabase();
   const { openBookingModal } = useBookingModal();
   const location = useLocation();
   const isHome = location.pathname === '/';

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { APPLIANCES } from '../data/companyData';
 import { useOrderCart } from '../context/OrderCartContext';
-import { useFirebase } from '../context/FirebaseContext';
+import { useSupabase } from '../context/SupabaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { soundEngine } from '../utils/soundEngine';
 
@@ -46,7 +46,7 @@ interface SolarCalculatorSuiteProps {
 
 export function SolarCalculatorSuite({ compact = false }: SolarCalculatorSuiteProps) {
   const { setCalculatedSpec } = useOrderCart();
-  const { user, signInWithGoogle, saveQuote, siteContent } = useFirebase();
+  const { saveQuote, siteContent } = useSupabase();
   const { openBookingModal } = useBookingModal();
 
   const [activeTab, setActiveTab] = useState<CalcTab>('load');
@@ -240,15 +240,6 @@ export function SolarCalculatorSuite({ compact = false }: SolarCalculatorSuitePr
     soundEngine.playKeyClick(7);
 
     try {
-      let currentUser = user;
-      if (!currentUser) {
-        currentUser = await signInWithGoogle();
-      }
-      if (!currentUser) {
-        setQuoteError('Sign in with Google to save this solar quote to your account.');
-        return;
-      }
-
       await saveQuote({
         title:
           activeTab === 'bill'
@@ -802,16 +793,12 @@ export function SolarCalculatorSuite({ compact = false }: SolarCalculatorSuitePr
               {quoteSaved ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  Saved to Firebase Cloud
+                  Saved to Cloud Database
                 </>
               ) : (
                 <>
                   <Cloud className="w-3.5 h-3.5 text-[#0057A8]" />
-                  {savingQuote
-                    ? 'Saving Quote...'
-                    : user
-                      ? 'Save Quote to Cloud'
-                      : 'Sign in & Save Quote'}
+                  {savingQuote ? 'Saving Quote...' : 'Save Quote to Cloud'}
                 </>
               )}
             </button>

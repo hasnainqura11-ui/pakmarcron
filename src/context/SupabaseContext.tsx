@@ -142,6 +142,46 @@ function isSuperAdminEmail(email?: string | null): boolean {
 
 const LOCAL_CMS_STORAGE_KEY = 'pakmacron_demo_cms_v2';
 const LOCAL_EXTRA_STORAGE_KEY = 'pakmacron_demo_records_v2';
+const PUBLIC_CATALOG_CACHE_KEY = 'pakmacron_public_catalog_v1';
+
+interface PublicCatalogCacheSnapshot {
+  siteContent: Partial<SiteContentConfig> | null;
+  equipment: EquipmentProduct[];
+  projects: ProjectCase[];
+  reviews: GoogleReviewRecord[];
+  savedAt: number;
+}
+
+function collectReferencedMediaIds(
+  siteContentObj: unknown,
+  equipmentList: EquipmentProduct[],
+  projectList: ProjectCase[]
+): string[] {
+  const ids = new Set<string>();
+  const scanValue = (val: unknown) => {
+    if (typeof val === 'string') {
+      if (val.startsWith('#media:')) {
+        const id = val.slice('#media:'.length).trim();
+        if (id) ids.add(id);
+      }
+      return;
+    }
+    if (Array.isArray(val)) {
+      val.forEach(scanValue);
+      return;
+    }
+    if (val && typeof val === 'object') {
+      Object.values(val as Record<string, unknown>).forEach(scanValue);
+    }
+  };
+  scanValue(siteContentObj);
+  equipmentList.forEach((e) => scanValue(e.image));
+  projectList.forEach((p) => {
+    scanValue(p.image);
+    scanValue(p.galleryImages);
+  });
+  return Array.from(ids).slice(0, 60);
+}
 
 const LEGACY_DEMO_PROJECT_IDS = new Set([
   'tufail-colony-villa',
@@ -643,12 +683,24 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
     readLocalJson<Partial<SiteContentConfig> | null>(LOCAL_CMS_STORAGE_KEY, null)
   );
 
-  const [cloudSiteContent, setCloudSiteContent] = useState<Partial<SiteContentConfig> | null>(null);
+  const [initialCatalogCache] = useState<PublicCatalogCacheSnapshot | null>(() =>
+    readLocalJson<PublicCatalogCacheSnapshot | null>(PUBLIC_CATALOG_CACHE_KEY, null)
+  );
+
+  const [cloudSiteContent, setCloudSiteContent] = useState<Partial<SiteContentConfig> | null>(
+    () => initialCatalogCache?.siteContent ?? null
+  );
   const [cloudSiteContentOwner, setCloudSiteContentOwner] = useState<string | null>(null);
 
-  const [cloudEquipment, setCloudEquipment] = useState<EquipmentProduct[]>([]);
-  const [cloudProjects, setCloudProjects] = useState<ProjectCase[]>([]);
-  const [cloudReviews, setCloudReviews] = useState<GoogleReviewRecord[]>([]);
+  const [cloudEquipment, setCloudEquipment] = useState<EquipmentProduct[]>(
+    () => (Array.isArray(initialCatalogCache?.equipment) ? initialCatalogCache.equipment : [])
+  );
+  const [cloudProjects, setCloudProjects] = useState<ProjectCase[]>(
+    () => (Array.isArray(initialCatalogCache?.projects) ? initialCatalogCache.projects : [])
+  );
+  const [cloudReviews, setCloudReviews] = useState<GoogleReviewRecord[]>(
+    () => (Array.isArray(initialCatalogCache?.reviews) ? initialCatalogCache.reviews : [])
+  );
   const [cloudLeads, setCloudLeads] = useState<QuickLeadRecord[]>([]);
   const [cloudBookings, setCloudBookings] = useState<BookingRecord[]>([]);
   const [quotes, setQuotes] = useState<QuoteRecord[]>([]);
@@ -933,28 +985,27 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
 
     setLoadingCatalog(true);
     try {
-      const [eqRes, projRes, revRes, mediaRes, siteRes] = await Promise.all([
+      const [eqRes, projRes, revRes, siteRes] = await Promise.all([
         supabase
           .from('equipment')
-          .select('*')
+          .select(
+            'id,name,category,brand,spec_highlight,warranty,price_pkr,unit_label,description,image,in_stock,updated_at'
+          )
           .order('updated_at', { ascending: false })
           .limit(100),
         supabase
           .from('projects')
-          .select('*')
+          .select(
+            'id,title,location,sector,status,capacity_kw,storage_kwh,annual_mwh,savings_note,full_description,year,completion_date,image,gallery_images,client_review_author,client_review_quote,client_review_rating,updated_at'
+          )
           .order('updated_at', { ascending: false })
           .limit(100),
         supabase
           .from('reviews')
-          .select('*')
+          .select('id,name,location,rating,quote,date_label,review_url,visible,updated_at')
           .order('updated_at', { ascending: false })
           .limit(50),
-        supabase
-          .from('media')
-          .select('*')
-          .order('updated_at', { ascending: false })
-          .limit(150),
-        supabase.from('site_content').select('*').eq('id', 'main').maybeSingle(),
+        supabase.from('site_content').select('content,owner_id').eq('id', 'main').maybeSingle(),
       ]);
 
       const siteErrMsg = `${siteRes.error?.code || ''} ${siteRes.error?.message || ''} ${eqRes.error?.code || ''} ${eqRes.error?.message || ''}`;
@@ -968,24 +1019,53 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
         setSchemaMissing(false);
       }
 
+      let nextEq: EquipmentProduct[] = [];
+      let nextProj: ProjectCase[] = [];
+      let nextRev: GoogleReviewRecord[] = [];
+      let nextSite: Partial<SiteContentConfig> | null = null;
+
       if (!eqRes.error && Array.isArray(eqRes.data)) {
-        setCloudEquipment(eqRes.data.map((r) => mapEquipmentRow(r as Record<string, unknown>)));
+        nextEq = eqRes.data.map((r) => mapEquipmentRow(r as Record<string, unknown>));
+        setCloudEquipment(nextEq);
       }
       if (!projRes.error && Array.isArray(projRes.data)) {
-        setCloudProjects(projRes.data.map((r) => mapProjectRow(r as Record<string, unknown>)));
+        nextProj = projRes.data.map((r) => mapProjectRow(r as Record<string, unknown>));
+        setCloudProjects(nextProj);
       }
       if (!revRes.error && Array.isArray(revRes.data)) {
-        setCloudReviews(revRes.data.map((r) => mapReviewRow(r as Record<string, unknown>)));
-      }
-      if (!mediaRes.error && Array.isArray(mediaRes.data)) {
-        setMediaAssets(mediaRes.data.map((r) => mapMediaRow(r as Record<string, unknown>)));
+        nextRev = revRes.data.map((r) => mapReviewRow(r as Record<string, unknown>));
+        setCloudReviews(nextRev);
       }
       if (!siteRes.error && siteRes.data) {
         const row = siteRes.data as { content?: Partial<SiteContentConfig>; owner_id?: string };
         if (row.content && typeof row.content === 'object') {
+          nextSite = row.content;
           setCloudSiteContent(row.content);
         }
         setCloudSiteContentOwner(String(row.owner_id || 'supabase'));
+      }
+
+      // Persist instant public SWR snapshot for 0ms repeat visits
+      if (!siteRes.error || !eqRes.error || !projRes.error || !revRes.error) {
+        writeLocalJson(PUBLIC_CATALOG_CACHE_KEY, {
+          siteContent: nextSite,
+          equipment: nextEq,
+          projects: nextProj,
+          reviews: nextRev,
+          savedAt: Date.now(),
+        });
+      }
+
+      // Only fetch referenced #media: assets during public page loads (avoid heavy table scan)
+      const referencedIds = collectReferencedMediaIds(nextSite, nextEq, nextProj);
+      if (referencedIds.length > 0) {
+        const { data: refMedia, error: refMediaErr } = await supabase
+          .from('media')
+          .select('id,name,data_url,mime_type,size_bytes,owner_id,updated_at')
+          .in('id', referencedIds);
+        if (!refMediaErr && Array.isArray(refMedia)) {
+          setMediaAssets(refMedia.map((r) => mapMediaRow(r as Record<string, unknown>)));
+        }
       }
     } catch (error) {
       console.warn('Supabase public catalog sync note:', error);
@@ -1034,15 +1114,19 @@ export function SupabaseProvider({ children }: { children: ReactNode }) {
       }
 
       if (isAdmin) {
-        const [bkRes, leadRes] = await Promise.all([
+        const [bkRes, leadRes, adminMediaRes] = await Promise.all([
           supabase.from('backups').select('*').order('created_at', { ascending: false }).limit(25),
           supabase.from('leads').select('*').order('created_at', { ascending: false }).limit(100),
+          supabase.from('media').select('*').order('updated_at', { ascending: false }).limit(150),
         ]);
         if (!bkRes.error && Array.isArray(bkRes.data)) {
           setBackupLogs(bkRes.data.map((r) => mapBackupRow(r as Record<string, unknown>)));
         }
         if (!leadRes.error && Array.isArray(leadRes.data)) {
           setCloudLeads(leadRes.data.map((r) => mapLeadRow(r as Record<string, unknown>)));
+        }
+        if (!adminMediaRes.error && Array.isArray(adminMediaRes.data)) {
+          setMediaAssets(adminMediaRes.data.map((r) => mapMediaRow(r as Record<string, unknown>)));
         }
 
         if (isSuperAdminEmail(signedInEmail)) {

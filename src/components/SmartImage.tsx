@@ -7,13 +7,25 @@ interface SmartImageProps {
   src: string;
   alt: string;
   className?: string;
+  loading?: 'eager' | 'lazy';
+  decoding?: 'async' | 'sync' | 'auto';
+  fetchPriority?: 'high' | 'low' | 'auto';
+  fallbackSrc?: string;
 }
 
 /**
  * Resolves standard URLs, local asset paths, Supabase Storage URLs,
  * IndexedDB local media, and #media:{mediaId} references stored in Supabase / JSON backups.
  */
-export function SmartImage({ src, alt, className = '' }: SmartImageProps) {
+export function SmartImage({
+  src,
+  alt,
+  className = '',
+  loading = 'lazy',
+  decoding = 'async',
+  fetchPriority = 'auto',
+  fallbackSrc,
+}: SmartImageProps) {
   const { mediaMap } = useSupabase();
   const safeSrc = typeof src === 'string' ? src.trim() : '';
   const isMediaRef = safeSrc.startsWith('#media:');
@@ -49,7 +61,7 @@ export function SmartImage({ src, alt, className = '' }: SmartImageProps) {
           }
         }
       } catch {
-        // Silently show styled fallback
+        // Silently fall back to fallbackSrc or styled placeholder
       }
     })();
 
@@ -58,9 +70,10 @@ export function SmartImage({ src, alt, className = '' }: SmartImageProps) {
     };
   }, [isMediaRef, mediaId, cachedDataUrl]);
 
-  const resolvedSrc = isMediaRef ? cachedDataUrl || fetchedUrl || '' : safeSrc;
+  const primarySrc = isMediaRef ? cachedDataUrl || fetchedUrl || '' : safeSrc;
+  const resolvedSrc = !errored && primarySrc ? primarySrc : fallbackSrc || '';
 
-  if (!resolvedSrc || errored) {
+  if (!resolvedSrc) {
     return (
       <div
         className={`bg-gradient-to-br from-[#061830] via-[#0057A8]/35 to-slate-800 flex items-center justify-center text-center p-4 ${className}`}
@@ -76,8 +89,15 @@ export function SmartImage({ src, alt, className = '' }: SmartImageProps) {
     <img
       src={resolvedSrc}
       alt={alt}
+      loading={loading}
+      decoding={decoding}
+      fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
-      onError={() => setErrored(true)}
+      onError={() => {
+        if (!errored) {
+          setErrored(true);
+        }
+      }}
       className={className}
     />
   );

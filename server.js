@@ -1,28 +1,12 @@
 // server.ts
 import "dotenv/config";
 import express from "express";
-import fs2 from "fs";
-import path2 from "path";
+import fs from "fs";
+import path from "path";
 import { fileURLToPath } from "url";
 
 // src/server/agentChatHandler.ts
 import { GoogleGenAI } from "@google/genai";
-import fs from "fs";
-import path from "path";
-
-// firebase-applet-config.json
-var firebase_applet_config_default = {
-  projectId: "gen-lang-client-0236623573",
-  appId: "1:635325032429:web:6caa2c8e9d16c20e12a9e4",
-  apiKey: "AIzaSyA_gXTDBWYhTxPNFAwKSUtVMraFje4eUGE",
-  authDomain: "gen-lang-client-0236623573.firebaseapp.com",
-  firestoreDatabaseId: "ai-studio-pakmacronenginee-5ccedc96-2ba3-4a44-828a-776a0bbf2d48",
-  storageBucket: "gen-lang-client-0236623573.firebasestorage.app",
-  messagingSenderId: "635325032429",
-  measurementId: "",
-  oAuthClientId: "635325032429-se6ttto1ffepqg06dav0a1pifsnvloti.apps.googleusercontent.com",
-  recaptchaSiteKey: ""
-};
 
 // src/data/companyData.ts
 var COMPANY_INFO = {
@@ -744,53 +728,14 @@ var DEFAULT_SITE_CONTENT = {
 };
 
 // src/server/agentChatHandler.ts
-function decodeFirestoreValue(val) {
-  if (!val) return void 0;
-  if (val.stringValue !== void 0) return val.stringValue;
-  if (val.integerValue !== void 0) return Number(val.integerValue);
-  if (val.doubleValue !== void 0) return Number(val.doubleValue);
-  if (val.booleanValue !== void 0) return val.booleanValue;
-  if (val.arrayValue) {
-    return (val.arrayValue.values || []).map((v) => decodeFirestoreValue(v));
-  }
-  if (val.mapValue) {
-    const out = {};
-    for (const [k, v] of Object.entries(val.mapValue.fields || {})) {
-      out[k] = decodeFirestoreValue(v);
-    }
-    return out;
-  }
-  return void 0;
-}
-function decodeFirestoreDoc(fields) {
-  const out = {};
-  if (!fields) return out;
-  for (const [k, v] of Object.entries(fields)) {
-    out[k] = decodeFirestoreValue(v);
-  }
-  return out;
-}
 var cachedContext = null;
-function readFirebaseConfig() {
-  try {
-    const bundled = firebase_applet_config_default;
-    if (bundled?.projectId) {
-      return {
-        projectId: bundled.projectId,
-        firestoreDatabaseId: bundled.firestoreDatabaseId || "(default)"
-      };
-    }
-    const cfgPath = path.resolve(process.cwd(), "firebase-applet-config.json");
-    if (!fs.existsSync(cfgPath)) return null;
-    const raw = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
-    if (!raw.projectId) return null;
-    return {
-      projectId: raw.projectId,
-      firestoreDatabaseId: raw.firestoreDatabaseId || "(default)"
-    };
-  } catch {
-    return null;
-  }
+var PUBLIC_SUPABASE_URL = "https://sqlzmrheoyiuelzjgkfh.supabase.co";
+var PUBLIC_SUPABASE_KEY = "sb_publishable_K4g-9LnhVWEtaqUR5CLTbQ_OpmqpdF6";
+function readSupabaseRestConfig() {
+  const url = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || PUBLIC_SUPABASE_URL).trim().replace(/\/+$/, "");
+  const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || PUBLIC_SUPABASE_KEY).trim();
+  if (!url || !anonKey) return null;
+  return { url, anonKey };
 }
 async function buildLiveSystemInstruction() {
   const now = Date.now();
@@ -812,23 +757,34 @@ async function buildLiveSystemInstruction() {
   let liveServicesSummary = SERVICES.map(
     (s) => `- ${s.title} (${s.typicalCapacity}): ${s.summary}`
   ).join("\n");
-  const cfg = readFirebaseConfig();
+  const cfg = readSupabaseRestConfig();
   if (cfg) {
-    const baseUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
-      cfg.projectId
-    )}/databases/${encodeURIComponent(cfg.firestoreDatabaseId)}/documents`;
+    const headers = {
+      apikey: cfg.anonKey
+    };
+    if (cfg.anonKey.startsWith("eyJ")) {
+      headers.Authorization = `Bearer ${cfg.anonKey}`;
+    }
     try {
       const [siteRes, projRes, eqRes] = await Promise.all([
-        fetch(`${baseUrl}/siteContent/main`, { signal: AbortSignal.timeout(2500) }),
-        fetch(`${baseUrl}/projects?pageSize=40`, { signal: AbortSignal.timeout(2500) }),
-        fetch(`${baseUrl}/equipment?pageSize=40`, { signal: AbortSignal.timeout(2500) })
+        fetch(`${cfg.url}/rest/v1/site_content?id=eq.main&select=content&limit=1`, {
+          headers,
+          signal: AbortSignal.timeout(2500)
+        }),
+        fetch(
+          `${cfg.url}/rest/v1/projects?select=id,title,location,sector,capacity_kw,savings_note&limit=40`,
+          { headers, signal: AbortSignal.timeout(2500) }
+        ),
+        fetch(
+          `${cfg.url}/rest/v1/equipment?select=name,category,price_pkr,unit_label,spec_highlight&limit=40`,
+          { headers, signal: AbortSignal.timeout(2500) }
+        )
       ]);
       if (siteRes.ok) {
-        const docJson = await siteRes.json();
-        const siteData = decodeFirestoreDoc(docJson.fields);
-        const extras = siteData.pageExtras || {};
-        const synced = extras.profileSyncedPdf === true || siteData.companyName !== "Pak Macron Engineering Pvt Ltd";
-        if (synced) {
+        const rows = await siteRes.json();
+        const siteData = rows[0]?.content;
+        if (siteData && typeof siteData === "object") {
+          const extras = siteData.pageExtras || {};
           if (typeof siteData.companyName === "string" && siteData.companyName.trim()) {
             companyName = siteData.companyName.trim();
           }
@@ -860,7 +816,7 @@ async function buildLiveSystemInstruction() {
         }
       }
       if (projRes.ok) {
-        const listJson = await projRes.json();
+        const docs = await projRes.json();
         const legacyIds = /* @__PURE__ */ new Set([
           "tufail-colony-villa",
           "mashabrum-lodge",
@@ -869,24 +825,25 @@ async function buildLiveSystemInstruction() {
           "hussainabad-irrigation",
           "satellite-town-home"
         ]);
-        const docs = (listJson.documents || []).map((d) => decodeFirestoreDoc(d.fields)).filter((d) => typeof d.id === "string" && !legacyIds.has(d.id));
-        if (docs.length > 0) {
-          liveProjectsSummary = docs.map(
+        const validDocs = docs.filter((d) => typeof d.id === "string" && !legacyIds.has(d.id));
+        if (validDocs.length > 0) {
+          liveProjectsSummary = validDocs.map(
             (p) => `- ${String(p.title || "")} (${String(p.location || "")}, ${String(
               p.sector || ""
-            )}, ${Number(p.capacityKw) || 0} kW): ${String(p.savingsNote || "")}`
+            )}, ${Number(p.capacity_kw ?? p.capacityKw) || 0} kW): ${String(
+              p.savings_note ?? p.savingsNote ?? ""
+            )}`
           ).join("\n");
         }
       }
       if (eqRes.ok) {
-        const listJson = await eqRes.json();
-        const docs = (listJson.documents || []).map((d) => decodeFirestoreDoc(d.fields));
+        const docs = await eqRes.json();
         if (docs.length > 0) {
           liveEquipmentSummary = docs.map(
             (e) => `- ${String(e.name || "")} [${String(e.category || "")}]: PKR ${Number(
-              e.pricePkr || 0
-            ).toLocaleString()} ${String(e.unitLabel || "")} \u2014 ${String(
-              e.specHighlight || ""
+              e.price_pkr ?? e.pricePkr ?? 0
+            ).toLocaleString()} ${String(e.unit_label ?? e.unitLabel ?? "")} \u2014 ${String(
+              e.spec_highlight ?? e.specHighlight ?? ""
             )}`
           ).join("\n");
         }
@@ -1004,7 +961,7 @@ async function handleAgentChat(body) {
 
 // server.ts
 var __filename = fileURLToPath(import.meta.url);
-var __dirname = path2.dirname(__filename);
+var __dirname = path.dirname(__filename);
 async function startServer() {
   const app = express();
   const port = Number(process.env.PORT) || 3e3;
@@ -1016,7 +973,7 @@ async function startServer() {
     const result = await handleAgentChat(req.body);
     res.status(result.status).json(result.data);
   });
-  const isRunningSourceTs = path2.basename(__filename) === "server.ts";
+  const isRunningSourceTs = path.basename(__filename) === "server.ts";
   const useViteDevMiddleware = isRunningSourceTs && process.env.NODE_ENV !== "production";
   if (useViteDevMiddleware) {
     const { createServer: createViteServer } = await import("vite");
@@ -1027,9 +984,9 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path2SafeResolve(__dirname, "dist");
-    const distIndex = path2.join(distDir, "index.html");
+    const distIndex = path.join(distDir, "index.html");
     let pendingBuild = null;
-    if (!fs2.existsSync(distIndex)) {
+    if (!fs.existsSync(distIndex)) {
       pendingBuild = (async () => {
         const { build } = await import("vite");
         await build();
@@ -1055,7 +1012,7 @@ async function startServer() {
         res.status(404).json({ error: "API route not found" });
         return;
       }
-      if (!fs2.existsSync(distIndex)) {
+      if (!fs.existsSync(distIndex)) {
         res.status(503).send("Application build is still preparing. Please refresh in a moment.");
         return;
       }
@@ -1067,6 +1024,6 @@ async function startServer() {
   });
 }
 function path2SafeResolve(base, segment) {
-  return path2.resolve(base, segment);
+  return path.resolve(base, segment);
 }
 void startServer();

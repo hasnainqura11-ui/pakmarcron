@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
 import {
@@ -11,15 +11,22 @@ import {
   Images,
   Star,
 } from 'lucide-react';
-import { type ProjectCase } from '../data/companyData';
-import { HeroSolar3D } from '../components/HeroSolar3D';
-import { SolarCalculatorSuite } from '../components/SolarCalculatorSuite';
+import { BRAND_ASSETS, type ProjectCase } from '../data/companyData';
 import { AppointmentBookingForm } from '../components/AppointmentBookingForm';
-import { ProjectDetailModal } from '../components/ProjectDetailModal';
 import { SmartImage } from '../components/SmartImage';
 import { useSupabase } from '../context/SupabaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { soundEngine } from '../utils/soundEngine';
+
+const HeroSolar3D = lazy(() =>
+  import('../components/HeroSolar3D').then((m) => ({ default: m.HeroSolar3D }))
+);
+const SolarCalculatorSuite = lazy(() =>
+  import('../components/SolarCalculatorSuite').then((m) => ({ default: m.SolarCalculatorSuite }))
+);
+const ProjectDetailModal = lazy(() =>
+  import('../components/ProjectDetailModal').then((m) => ({ default: m.ProjectDetailModal }))
+);
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 const MONTH_NAMES = [
@@ -68,6 +75,30 @@ export function HomePage() {
 
   // Interactive Project Detail Modal state when clicking marquee slide cards
   const [selectedProject, setSelectedProject] = useState<ProjectCase | null>(null);
+
+  // Defer loading heavy WebGL Three.js scene until user approaches section
+  const labContainerRef = useRef<HTMLDivElement | null>(null);
+  const [shouldLoadLab, setShouldLoadLab] = useState(false);
+
+  useEffect(() => {
+    if (shouldLoadLab) return;
+    const node = labContainerRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      setShouldLoadLab(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldLoadLab(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '450px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [shouldLoadLab]);
 
   const visiblePackages = useMemo(() => {
     const pkgs = siteContent.packages;
@@ -140,7 +171,11 @@ export function HomePage() {
         <div className="max-w-[1340px] mx-auto relative rounded-[26px] sm:rounded-[32px] overflow-hidden min-h-[580px] sm:min-h-[650px] bg-[#061830] shadow-xl">
           <SmartImage
             src={siteContent.heroBgImage}
+            fallbackSrc={BRAND_ASSETS.images.skarduVilla}
             alt={`${siteContent.companyName} Solar PV Residence`}
+            loading="eager"
+            decoding="sync"
+            fetchPriority="high"
             className="absolute inset-0 w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#061830]/90 via-[#061830]/35 to-[#061830]/60" />
@@ -211,7 +246,9 @@ export function HomePage() {
                       <div className="w-full h-full rounded-full overflow-hidden bg-slate-800 relative">
                         <SmartImage
                           src={activeOrbit.image}
+                          fallbackSrc={BRAND_ASSETS.images.commercialArray}
                           alt={activeOrbit.caption}
+                          loading="eager"
                           className="w-full h-full object-cover transition-opacity duration-300"
                         />
                         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 py-2 text-center">
@@ -556,7 +593,7 @@ export function HomePage() {
       </section>
 
       {/* 5. INTERACTIVE 3D SOLAR EXPLORER & SOUND-ENABLED CALCULATOR LAB */}
-      <section className="py-16 bg-slate-50 border-y border-slate-200">
+      <section ref={labContainerRef} className="py-16 bg-slate-50 border-y border-slate-200">
         <div className="max-w-[1280px] mx-auto px-5 sm:px-8 space-y-12">
           <div>
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
@@ -576,13 +613,37 @@ export function HomePage() {
               </p>
             </div>
 
-            <div className="rounded-3xl overflow-hidden border border-slate-200 shadow-lg h-[520px] sm:h-[580px]">
-              <HeroSolar3D />
+            <div className="rounded-3xl overflow-hidden border border-slate-200 shadow-lg h-[520px] sm:h-[580px] bg-[#061830]">
+              {shouldLoadLab ? (
+                <Suspense
+                  fallback={
+                    <div className="w-full h-full flex items-center justify-center text-white/75 text-xs font-medium">
+                      Loading 3D Solar Array Explorer…
+                    </div>
+                  }
+                >
+                  <HeroSolar3D />
+                </Suspense>
+              ) : (
+                <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-white/75 text-xs">
+                  <span>Interactive 3D Solar Lab</span>
+                </div>
+              )}
             </div>
           </div>
 
           <div id="calculator">
-            <SolarCalculatorSuite compact />
+            {shouldLoadLab ? (
+              <Suspense
+                fallback={
+                  <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+                    Loading Solar Calculator…
+                  </div>
+                }
+              >
+                <SolarCalculatorSuite compact />
+              </Suspense>
+            ) : null}
           </div>
         </div>
       </section>
@@ -825,11 +886,15 @@ export function HomePage() {
       </section>
 
       {/* MULTI-PHOTO PROJECT DETAIL MODAL */}
-      <ProjectDetailModal
-        project={selectedProject}
-        onClose={() => setSelectedProject(null)}
-        showViewAllLink
-      />
+      {selectedProject && (
+        <Suspense fallback={null}>
+          <ProjectDetailModal
+            project={selectedProject}
+            onClose={() => setSelectedProject(null)}
+            showViewAllLink
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

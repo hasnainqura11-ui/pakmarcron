@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { ArrowUpRight, MapPin, Menu, ShoppingBag, X } from 'lucide-react';
 import { COMPANY_INFO } from '../data/companyData';
@@ -6,9 +6,14 @@ import { useOrderCart } from '../context/OrderCartContext';
 import { useSupabase } from '../context/SupabaseContext';
 import { useBookingModal } from '../context/BookingModalContext';
 import { TransparentLogo } from './TransparentLogo';
-import { AgentChatWidget } from './AgentChatWidget';
-import { QuickSurveyModal } from './QuickSurveyModal';
 import { soundEngine } from '../utils/soundEngine';
+
+const AgentChatWidget = lazy(() =>
+  import('./AgentChatWidget').then((m) => ({ default: m.AgentChatWidget }))
+);
+const QuickSurveyModal = lazy(() =>
+  import('./QuickSurveyModal').then((m) => ({ default: m.QuickSurveyModal }))
+);
 
 export function SiteLayout({ children }: { children: ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -282,10 +287,10 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       </footer>
 
       {/* Floating AI Support Agent Notification ("Talk to our Agent") */}
-      <AgentChatWidget />
-
-      {/* Right-Side Contact Popup */}
-      <QuickSurveyModal />
+      <Suspense fallback={null}>
+        <AgentChatWidget />
+        <QuickSurveyModal />
+      </Suspense>
     </div>
   );
 }

@@ -60,7 +60,21 @@ async function startServer() {
       next();
     });
 
-    app.use(express.static(distDir));
+    app.use(
+      express.static(distDir, {
+        etag: true,
+        maxAge: '7d',
+        setHeaders(res, filePath) {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (/\.(jpg|jpeg|png|webp|svg|ico)$/i.test(filePath)) {
+            res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
+          }
+        },
+      })
+    );
     app.get('*', (req, res) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'API route not found' });
@@ -70,6 +84,7 @@ async function startServer() {
         res.status(503).send('Application build is still preparing. Please refresh in a moment.');
         return;
       }
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(distIndex);
     });
   }
